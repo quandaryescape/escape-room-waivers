@@ -54,7 +54,7 @@ results and a review request when the game is done. It runs on one small server 
 You need [Node.js 22](https://nodejs.org) or newer.
 
 ```bash
-git clone https://github.com/YOUR-ACCOUNT/escape-room-waivers.git
+git clone https://github.com/quandaryescape/escape-room-waivers.git
 cd escape-room-waivers
 npm install
 cp .env.example .env        # on Windows: copy .env.example .env
