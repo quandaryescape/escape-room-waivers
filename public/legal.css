@@ -1,0 +1,29 @@
+/* Privacy, terms and the unsubscribe page. */
+:root { --text: #18181b; --muted: #71717a; --line: #e7e7ec; --brand: #6a3dc8; --bar: #1f1f1f; --soft: #f2edfc; --ring: rgba(106, 61, 200, .22); }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #ffffff; color: var(--text); -webkit-font-smoothing: antialiased;
+  font: 16px/1.65 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+}
+header { background: var(--bar); color: #fff; padding: 20px 16px; text-align: center; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
+main { max-width: 720px; margin: 0 auto; padding: 36px 20px 72px; }
+main.narrow { max-width: 480px; padding-top: 56px; text-align: center; }
+h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif; letter-spacing: -.015em; }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 650; margin: 0 0 8px; }
+h2 { font-size: 19px; font-weight: 620; margin: 36px 0 8px; }
+h3 { font-size: 16px; font-weight: 620; margin: 22px 0 6px; }
+p, li { margin: 0 0 10px; }
+ul { padding-left: 22px; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+a { color: var(--brand); text-underline-offset: 2px; }
+.box { background: var(--soft); border: 1px solid #e1d6f7; border-radius: 12px; padding: 14px 18px; margin: 18px 0; }
+footer { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 18px; font-size: 14px; color: var(--muted); }
+form { margin: 22px 0 16px; }
+button {
+  font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 11px; padding: 12px 22px; cursor: pointer;
+  background: var(--brand); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 2px rgba(74, 40, 150, .25);
+}
+button:hover { filter: brightness(1.07); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+button.btn-light { background: #fff; color: var(--text); border-color: #d9d9e0; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }

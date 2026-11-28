@@ -1,0 +1,24 @@
+/* Tip page (/tip/<token>). On paper it becomes a sign: big QR code, name and handles. */
+.tip-page { max-width: 520px; margin: 0 auto; text-align: center; padding: 8px 4px 40px; }
+.tip-page .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; font-weight: 700; color: var(--muted, #71717a); margin: 18px 0 0; }
+.tip-page h1 { font-size: 36px; margin: 4px 0 8px; }
+.tip-buttons.big { flex-direction: column; align-items: stretch; margin: 22px 0; }
+.tip-buttons.big .tip-btn { justify-content: center; font-size: 18px; padding: 16px 20px; }
+.sign { margin: 26px auto 8px; padding: 20px; border: 1px solid var(--line, #e7e7ec); border-radius: 16px; max-width: 320px; }
+.sign-qr { width: 200px; height: 200px; display: block; margin: 0 auto; }
+.sign-caption { font-weight: 700; font-size: 18px; margin: 10px 0 6px; }
+.sign-handles { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--muted, #71717a); }
+@media print {
+  .bar, .no-print, .tip-buttons, .tip-page > .muted, .tip-page .eyebrow { display: none !important; }
+  body { background: #fff; }
+  .tip-page h1 { font-size: 54px; margin-top: 40px; }
+  .sign { border: 0; max-width: none; }
+  .sign-qr { width: 9cm; height: 9cm; }
+  .sign-caption { font-size: 30px; }
+  .sign-handles { font-size: 20px; color: #000; }
+}
+
+.tip-photo { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; display: block; margin: 18px auto 0; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.tip-tagline { color: var(--muted, #71717a); margin: -4px 0 10px; font-size: 17px; }
+.tip-bio { line-height: 1.55; white-space: pre-line; margin: 0 0 12px; }
+@media print { .tip-photo { width: 4cm; height: 4cm; } .tip-tagline, .tip-bio { display: none; } }

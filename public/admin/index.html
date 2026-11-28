@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#ffffff">
+  <title>Waiver Admin</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" type="module"></script>
+</head>
+<body>
+  <header class="top" id="top" hidden>
+    <a href="#/today" class="brand" id="brand"><span class="mark" id="mark" aria-hidden="true">Q</span><span>Waiver <span class="brand-sub">Admin</span></span></a>
+    <nav id="nav">
+      <a href="#/today" data-nav="today">Today</a>
+      <a href="#/queue" data-nav="queue">Queue <span class="nav-badge" id="queue-badge" hidden></span></a>
+      <a href="#/games" data-nav="games">Games</a>
+      <a href="#/customers" data-nav="customers">Customers</a>
+      <a href="#/stats" data-nav="stats" data-admin>Stats</a>
+      <a href="#/marketing" data-nav="marketing" data-admin>Marketing</a>
+    </nav>
+    <div class="top-right">
+      <a href="#/setup" class="top-icon" data-nav="setup" data-admin title="Setup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Setup</span></a>
+      <details class="acct-menu" id="acct-menu">
+        <summary class="account" id="account" title="Your account"><span class="avatar" id="avatar" aria-hidden="true"></span><span id="account-name">Account</span>
+          <svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <div class="menu" role="menu">
+          <div class="menu-head" id="menu-head"></div>
+          <a href="#/account" role="menuitem">Your account &amp; password</a>
+          <a href="#/setup/admins" role="menuitem" data-admin>Staff logins</a>
+          <button type="button" id="logout" role="menuitem">Log out</button>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main id="main"></main>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal"><div id="modal-body"></div></dialog>
+</body>
+</html>

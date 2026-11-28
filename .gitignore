@@ -1,0 +1,20 @@
+node_modules/
+data/
+backups/
+*.log
+
+# Secrets and private settings: never commit these
+.env
+deploy/server.env
+deploy/deploy.config.ps1
+loadtest/local.env
+*.ppk
+*.pem
+*_key.txt
+id_rsa*
+
+# This installation's own notes (not part of the project)
+PLAN.md
+FEATURES.md
+CUTOVER.md
+.claude/

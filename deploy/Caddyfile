@@ -1,0 +1,7 @@
+# SITE_ADDRESSES comes from .env, e.g. "waivers.example.com, 203-0-113-10.sslip.io".
+# Caddy gets and renews the HTTPS certificates itself.
+{$SITE_ADDRESSES} {
+	encode zstd gzip
+	reverse_proxy app:3000
+	header -Server
+}

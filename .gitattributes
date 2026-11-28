@@ -1,0 +1,5 @@
+# Keep Unix line endings everywhere (the server scripts break with Windows ones).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
