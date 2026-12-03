@@ -70,10 +70,17 @@ const waitFor = async (fn) => { for (let i = 0; i < 100; i++) { if (fn()) return
 test('only requests signed by Discord are accepted; the endpoint check works', async () => {
   assert.equal((await send({ type: 1 }, { sign: false })).status, 401);
   assert.equal((await send({ type: 1 }, { ts: Math.floor(Date.now() / 1000) - 3600 })).status, 401); // replayed
+  assert.equal(getSettings().discord.lastSeenAt, null); // unsigned requests don't count
   assert.deepEqual((await send({ type: 1 })).data, { type: 1 });
+  assert.ok(getSettings().discord.lastSeenAt); // Setup → Discord shows Discord got through
 });
 
 test('a new server has to be approved first', async () => {
+  // Typing in an unapproved server explains why instead of showing an empty list.
+  const ac = await send({ ...command('photo', [{ type: 3, name: 'game', value: '', focused: true }]), type: 4 });
+  assert.equal(ac.data.data.choices.length, 1);
+  assert.match(ac.data.data.choices[0].name, /^⚠️ This server isn't approved yet/);
+  assert.ok(ac.data.data.choices[0].name.length <= 100);
   const r = await send(command('queue'));
   assert.equal(r.data.type, 4);
   assert.equal(r.data.data.flags, 64); // only visible to them
@@ -150,10 +157,51 @@ test('/complete records the result, matches the game master, and can be refused 
   saveSettings({ discord: { roleId: '' } });
 });
 
-test('setup: adding the commands; bad credentials are refused', async () => {
+test('games: every earlier unfinished game is offered, like the Queue; no match explains itself', async () => {
+  const old = Number(run(`INSERT INTO games (room_id, date, time) VALUES (?, date(?, '-9 days'), '12:00')`, btd.id, todayYmd()).lastInsertRowid);
+  assert.ok(D.matchGames('vault').some((g) => g.id === old));
+  run(`UPDATE games SET status = 'completed' WHERE id = ?`, old);
+  assert.ok(!D.matchGames('vault').some((g) => g.id === old)); // done, and not today
+  const none = await send({ ...command('photo', [{ type: 3, name: 'game', value: 'zzz', focused: true }]), type: 4 });
+  assert.deepEqual(none.data.data.choices.map((c) => c.value), ['none']);
+  assert.match(none.data.data.choices[0].name, /No game matches "zzz"/);
+  // Picking the hint just says the game wasn't found.
+  assert.match((await send(command('photo', [{ type: 3, name: 'game', value: 'none' }]))).data.data.content, /couldn't find that game/);
+});
+
+test('setup: Connect points Discord at this system and adds the commands', async () => {
   calls.length = 0;
   const r = await D.registerCommands();
   assert.deepEqual(r.commands, ['/photo', '/complete', '/queue']);
+  assert.equal(r.endpoint, 'set');
+  const patch = calls.find((c) => c.method === 'PATCH');
+  assert.match(patch.url, /\/applications\/@me$/);
+  assert.equal(patch.body.interactions_endpoint_url, 'https://waiver.example.com/hooks/discord');
+
+  // Already pointing here: nothing to change. The check reports what's wrong.
+  const mock = globalThis.fetch;
+  const app = { id: '222222222222222222', verify_key: publicHex, interactions_endpoint_url: 'https://waiver.example.com/hooks/discord', bot_public: true };
+  globalThis.fetch = async (url, opts = {}) => (String(url).endsWith('/applications/@me') && !opts.method ? new Response(JSON.stringify(app), { status: 200 }) : mock(url, opts));
+  try {
+    calls.length = 0;
+    assert.equal(await D.connectEndpoint(), 'already');
+    assert.equal(calls.filter((c) => c.method === 'PATCH').length, 0);
+    let c = await D.checkConnection();
+    assert.deepEqual([c.sameApp, c.keyMatches, c.endpointOk, c.endpointElsewhere, c.botPublic], [true, true, true, null, true]);
+    app.interactions_endpoint_url = null;
+    c = await D.checkConnection();
+    assert.equal(c.endpointOk, false);
+    app.interactions_endpoint_url = 'https://old.example.com/discord';
+    assert.equal((await D.checkConnection()).endpointElsewhere, 'https://old.example.com/discord');
+  } finally {
+    globalThis.fetch = mock;
+  }
+
+});
+
+test('setup: the commands sent to Discord; bad credentials are refused', async () => {
+  calls.length = 0;
+  await D.registerCommands();
   const put = calls.find((c) => c.method === 'PUT');
   assert.match(put.url, /\/applications\/222222222222222222\/commands$/);
   assert.equal(put.headers.Authorization, 'Bot MTIz.Abcd.efghijklmnopqrstuvwxyz0123456789');

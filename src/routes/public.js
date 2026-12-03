@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import { all, get, run } from '../db.js';
 import { getSettings } from '../settings.js';
+import { wordingFor } from '../wording.js';
 import { todayYmd, isYmd, addDays } from '../lib/time.js';
 import { rateLimit, signToken, verifyToken } from '../lib/security.js';
 import { slotsWithBookings, bookingByToken } from '../services/bookings.js';
@@ -18,6 +19,7 @@ import { PERIODS, topTeams, roomStats, recentEscapes, publicGame, photosPublic }
 import { thumbFile, emailFile, photoAbs } from '../lib/photos.js';
 import { gmByToken, saveTips, MAX_TIPS, tipLinks, tipPageUrl, savePayments, gmByTipToken, saveProfile, gmProfile, PROFILE_LIMITS } from '../services/gamemasters.js';
 import { slotsFor } from '../services/games.js';
+import { liveGames } from '../services/live.js';
 import { waiverForRoom } from '../services/waivers.js';
 import { lookupReturning } from '../services/customers.js';
 import { signWaiver, setTeamName, genderOptions } from '../services/signing.js';
@@ -46,8 +48,8 @@ publicApi.get('/config', (req, res) => {
       emailRequired: ws.emailRequired,
       advanceDays: ws.advanceDays,
       kioskResetSeconds: ws.kioskResetSeconds,
-      doneMessage: ws.doneMessage,
     },
+    text: wordingFor('waiver', s),
     genderOptions: genderOptions(ws.genderOptions),
     questions: s.questions.filter((q) => q.active).map(({ key, type, label, help, mode, options, required, default: def, builtin }) => ({
       key, type, label, help, mode, options, required, default: def, builtin,
@@ -71,6 +73,13 @@ publicApi.get('/slots', (req, res) => {
   res.json({ slots, filtered });
 });
 
+// The live page (/live): today's games around now, to tap instead of choosing room then time.
+publicApi.get('/live', (req, res) => {
+  const live = liveGames();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ...live, games: live.games.map((g) => ({ ...g, image: uploadUrl(g.image) })) });
+});
+
 // ---------- leaderboard + public game pages ----------
 
 const boardCache = new Map();
@@ -87,6 +96,7 @@ publicApi.get('/leaderboard', (req, res) => {
     title: lb.title,
     business: { name: s.business.name, logo: uploadUrl(s.business.logo), website: s.business.website },
     colors: s.colors,
+    text: wordingFor('board', s),
     periods: PERIODS,
     period,
     tvSeconds: lb.tvSeconds,
@@ -103,7 +113,7 @@ publicApi.get('/games/:token', (req, res) => {
   if (!g) return res.status(404).json({ error: "We couldn't find that game." });
   const s = getSettings();
   if (!s.leaderboard.enabled) { g.rank = null; g.rankAllTime = null; }
-  res.json({ ...g, business: { name: s.business.name, logo: uploadUrl(s.business.logo), website: s.business.website }, colors: s.colors, leaderboard: s.leaderboard.enabled, bookUrl: s.results.bookUrl });
+  res.json({ ...g, business: { name: s.business.name, logo: uploadUrl(s.business.logo), website: s.business.website }, colors: s.colors, text: wordingFor('game', s), leaderboard: s.leaderboard.enabled, bookUrl: s.results.bookUrl });
 });
 
 publicApi.get('/games/:token/photos/:id', async (req, res) => {
@@ -176,7 +186,7 @@ publicApi.get('/rate/:token', (req, res) => {
   res.json({
     stars: r.stars, feedbackSent: Boolean(r.feedback), room: r.room_name, team: r.team_name, date: r.date,
     question: s.results.ratingQuestion || 'How was your game?', after: r.stars ? afterRating(r.stars) : null,
-    business: { name: s.business.name, logo: uploadUrl(s.business.logo) }, colors: s.colors,
+    business: { name: s.business.name, logo: uploadUrl(s.business.logo) }, colors: s.colors, text: wordingFor('rate', s),
   });
 });
 publicApi.post('/rate/:token', rateLimit({ windowMs: 60_000, max: 30 }), (req, res) => res.json(recordRating(req.params.token, req.body?.stars)));
@@ -191,7 +201,7 @@ publicApi.get('/tip/:token', (req, res) => {
   const links = tipLinks(gm);
   if (!gm || !links.length) return res.status(404).json({ error: 'This tip page isn\'t set up.' });
   const s = getSettings();
-  res.json({ name: gm.name, links, page: tipPageUrl(gm.tip_token), profile: gmProfile(gm.id, { base: '' }), business: { name: s.business.name, logo: uploadUrl(s.business.logo) }, colors: s.colors });
+  res.json({ name: gm.name, links, page: tipPageUrl(gm.tip_token), profile: gmProfile(gm.id, { base: '' }), business: { name: s.business.name, logo: uploadUrl(s.business.logo) }, colors: s.colors, heading: s.results.gmCardHeading || 'Your game master', text: wordingFor('tip', s) });
 });
 
 // QR code for the waiver page (shown on the lobby TV leaderboard).

@@ -1,5 +1,7 @@
 // Public page for one game (/g/<token>): team photos, result and leaderboard rank, to share.
 
+import { applyTheme, wording } from '/theme.js';
+
 const app = document.getElementById('app');
 const token = location.pathname.split('/').filter(Boolean)[1] || '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -10,9 +12,8 @@ const day = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new 
   const res = await fetch(`/api/public/games/${encodeURIComponent(token)}`);
   const g = await res.json().catch(() => ({}));
   if (!res.ok) { app.innerHTML = `<p class="center muted">${esc(g.error || 'Not found.')}</p>`; return; }
-  const root = document.documentElement.style;
-  root.setProperty('--bar', g.colors.bar);
-  root.setProperty('--accent', g.colors.button);
+  applyTheme(g.colors);
+  const t = wording(g.text);
   document.title = `${g.team} - ${g.room} - ${g.business.name}`;
   document.getElementById('bar').innerHTML = g.business.logo ? `<img src="${esc(g.business.logo)}" alt="${esc(g.business.name)}">` : `<span class="name">${esc(g.business.name)}</span>`;
   const photo = (id) => `/api/public/games/${encodeURIComponent(token)}/photos/${id}`;
@@ -21,9 +22,9 @@ const day = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new 
     <div class="game">
       <p class="center muted" style="margin:0">${esc(g.room)} &middot; ${day(g.date)}</p>
       <h1>${esc(g.team)}</h1>
-      <p class="center"><span class="result ${g.escaped ? '' : 'fail'}">${g.escaped ? `Escaped in ${mmss(g.seconds)}` : 'So close!'}</span></p>
+      <p class="center"><span class="result ${g.escaped ? '' : 'fail'}">${g.escaped ? t('escaped', { time: mmss(g.seconds) }) : t('failed')}</span></p>
       ${g.photos.map((id) => `<a href="${photo(id)}" target="_blank" rel="noopener"><img class="photo" src="${photo(id)}" alt="Team photo"></a>`).join('')}
-      ${g.photosHidden ? '<p class="center muted">Your team photos were emailed to your team.</p>' : ''}
+      ${g.photosHidden ? `<p class="center muted">${t('photosEmailed')}</p>` : ''}
       <div class="facts">
         ${g.escaped ? `<div class="fact"><b>${mmss(g.seconds)}</b>escape time</div>` : ''}
         <div class="fact"><b>${g.clues}</b>clue${g.clues === 1 ? '' : 's'}</div>
@@ -34,16 +35,16 @@ const day = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return new 
       ${g.tips ? `<div class="card" style="padding:16px;border-left:4px solid var(--accent)"><b>${esc(g.tips.heading)}</b><p style="margin:6px 0 0;white-space:pre-line">${esc(g.tips.text)}</p></div>` : ''}
       ${g.gmCard ? gmCardHtml(g.gmCard) : ''}
       <div class="actions">
-        <button class="btn" id="share">Share</button>
-        ${g.leaderboard ? '<a class="btn light" href="/leaderboard">See the leaderboard</a>' : ''}
-        ${g.bookUrl ? `<a class="btn light" href="${esc(g.bookUrl)}">Book another room</a>` : ''}
+        <button class="btn" id="share">${t('share')}</button>
+        ${g.leaderboard ? `<a class="btn light" href="/leaderboard">${t('leaderboard')}</a>` : ''}
+        ${g.bookUrl ? `<a class="btn light" href="${esc(g.bookUrl)}">${t('book')}</a>` : ''}
       </div>
     </div>`;
   document.getElementById('share').addEventListener('click', async () => {
-    const data = { title: `${g.team} at ${g.business.name}`, text: g.escaped ? `We escaped ${g.room} in ${mmss(g.seconds)}!` : `We took on ${g.room}!`, url: location.href };
+    const data = { title: `${g.team} at ${g.business.name}`, text: g.escaped ? t.raw('shareEscaped', { room: g.room, time: mmss(g.seconds) }) : t.raw('shareFailed', { room: g.room }), url: location.href };
     if (navigator.share) { navigator.share(data).catch(() => {}); return; }
     await navigator.clipboard.writeText(location.href);
-    document.getElementById('share').textContent = 'Link copied!';
+    document.getElementById('share').textContent = t.raw('linkCopied');
   });
 })();
 

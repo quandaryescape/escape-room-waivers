@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { config } from '../config.js';
 import { run } from '../db.js';
 import { getSettings } from '../settings.js';
+import { wordingFor, fill } from '../wording.js';
 import { decryptSecret } from './security.js';
 import { wrapEmail } from './email-layout.js';
 
@@ -124,15 +125,23 @@ function friendlySmtpError(err) {
 }
 
 export function sendWaiverCopy({ to, customerId, firstName, pdf, uid }) {
-  const s = getSettings();
-  const business = s.business.name;
-  const subject = (s.email.copySubject || 'Your signed waiver from {business}').replaceAll('{business}', business);
-  const text = `Hi ${firstName},\n\nThanks for signing our waiver. A copy is attached for your records.\n\nSee you soon!\n${business}\n${s.business.website || ''}`;
-  const html = wrapEmail({ title: subject, content: `<p style="margin:0 0 14px">Hi ${escapeHtml(firstName)},</p>
-    <p style="margin:0 0 14px">Thanks for signing our waiver. A copy is attached for your records.</p>
-    <p style="margin:0 0 6px">See you soon!<br>${escapeHtml(business)}</p>` });
+  const { subject, text, html } = waiverCopyEmail(firstName);
   return sendMail({
     to, subject, text, html, customerId, kind: 'waiver_copy',
     attachments: [{ filename: `waiver-${uid}.pdf`, content: Buffer.from(pdf), contentType: 'application/pdf' }],
   });
+}
+
+// The signed-waiver email, worded in Setup → Wording.
+export function waiverCopyEmail(firstName, s = getSettings()) {
+  const business = s.business.name;
+  const w = wordingFor('emails', s);
+  const vars = { business, name: firstName };
+  const subject = fill(w.copySubject, vars);
+  const [greeting, message, signoff] = [w.copyGreeting, w.copyMessage, w.copySignoff].map((t) => fill(t, vars));
+  const text = `${greeting}\n\n${message}\n\n${signoff}\n${business}\n${s.business.website || ''}`;
+  const html = wrapEmail({ title: subject, content: `<p style="margin:0 0 14px">${escapeHtml(greeting)}</p>
+    <p style="margin:0 0 14px;white-space:pre-line">${escapeHtml(message)}</p>
+    <p style="margin:0 0 6px">${escapeHtml(signoff)}<br>${escapeHtml(business)}</p>` });
+  return { subject, text, html };
 }

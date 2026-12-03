@@ -5,11 +5,11 @@ import { ctx, reload, navigate, setAccountLabel } from './admin.js';
 
 // Setup sections, grouped (shown as a sidebar; a dropdown on small screens).
 const GROUPS = [
-  ['Business', [['brand', 'Personalization'], ['rooms', 'Rooms & times'], ['lists', 'Game masters & lists'], ['admins', 'Logins']]],
+  ['Business', [['brand', 'Personalization'], ['wording', 'Wording'], ['rooms', 'Rooms & times'], ['lists', 'Game masters & lists'], ['admins', 'Logins']]],
   ['Waiver', [['waivers', 'Waiver text'], ['questions', 'Questions'], ['form', 'Waiver form']]],
   ['Games & photos', [['queue', 'Queue & reminders'], ['photos', 'Photos & results'], ['leaderboard', 'Leaderboard']]],
   ['Connections', [['bookings', 'Bookings (Resova)'], ['email', 'Email'], ['social', 'Social media'], ['discord', 'Discord bot']]],
-  ['Data & sharing', [['import', 'Import customers'], ['links', 'Links & QR code']]],
+  ['Data & sharing', [['import', 'Import customers'], ['links', 'Links & QR code'], ['flyer', 'QR flyer']]],
 ];
 const SECTIONS = GROUPS.flatMap(([, items]) => items);
 
@@ -35,8 +35,8 @@ function shell(section, inner) {
 export async function setupPage({ params, q }) {
   const section = params[0] || 'brand';
   const id = params[1] || q;
-  const pages = { rooms: params[1] ? roomSlotsPage : roomsPage, waivers: params[1] ? waiverEditPage : waiversPage, questions: questionsPage, bookings: bookingsPage, email: emailPage, photos: photosPage, leaderboard: leaderboardPage, import: importPage, form: formPage, lists: listsPage, links: linksPage, admins: adminsPage, social: socialPage, queue: queueSetupPage, discord: discordPage, brand: brandPage };
-  const page = await (pages[section] || brandPage)(id);
+  const pages = { rooms: params[1] ? roomSlotsPage : roomsPage, waivers: params[1] ? waiverEditPage : waiversPage, questions: questionsPage, bookings: bookingsPage, email: emailPage, photos: photosPage, leaderboard: leaderboardPage, import: importPage, form: formPage, lists: listsPage, links: linksPage, admins: adminsPage, social: socialPage, queue: queueSetupPage, discord: discordPage, brand: brandPage, wording: wordingPage, flyer: flyerPage };
+  const page = await (pages[section] || brandPage)(id, q);
   return {
     ...page,
     html: shell(pages[section] ? section : 'brand', page.html),
@@ -271,7 +271,6 @@ async function formPage() {
               <label class="f"><span>Sign-ahead link: days ahead</span><input type="number" name="w_advanceDays" min="1" max="365" value="${s.waiver.advanceDays}"></label>
               <label class="f"><span>Kiosk resets after (seconds)</span><input type="number" name="w_kioskResetSeconds" min="10" max="600" value="${s.waiver.kioskResetSeconds}"></label>
             </div>
-            <label class="f"><span>Message after signing</span><input type="text" name="w_doneMessage" value="${esc(s.waiver.doneMessage)}"></label>
           </div>
           <div class="panel">
             <h2>Email</h2>
@@ -279,7 +278,7 @@ async function formPage() {
             <a class="btn btn-light" href="#/setup/email">Email settings &rarr;</a>
           </div>
         </div>
-        <div class="notice info small">The questions guests answer are under <a href="#/setup/questions">Questions</a>. The business name, logo and colours are under <a href="#/setup/brand">Personalization</a>.</div>
+        <div class="notice info small">The questions guests answer are under <a href="#/setup/questions">Questions</a>. Every line of text on the waiver screens, like the message after signing, is under <a href="#/setup/wording">Wording</a>. The business name, logo and colours are under <a href="#/setup/brand">Personalization</a>.</div>
         <button type="submit">Save waiver form settings</button>
       </form>`,
     forms: {
@@ -606,7 +605,7 @@ async function emailPage() {
             <label class="f"><span>From name</span><input type="text" name="fromName" value="${esc(e.fromName)}"></label>
           </div>
           <label class="f"><span>Replies go to (optional)</span><input type="email" name="replyTo" value="${esc(e.replyTo)}" placeholder="info@yourdomain.com"></label>
-          <label class="f"><span>Waiver copy subject</span><input type="text" name="copySubject" value="${esc(e.copySubject)}"></label>
+          <p class="muted small">The wording of the waiver copy email is under <a href="#/setup/wording">Wording</a>.</p>
           <button type="submit">Save</button>
         </form>
         <div>
@@ -672,7 +671,7 @@ function saveEmail(f) {
   return PUT('/settings/email', {
     smtpHost: v.smtpHost, smtpPort: v.smtpPort, smtpSecure: v.smtpSecure === 'true', smtpUser: v.smtpUser,
     smtpPass: v.smtpPass, clearPass: Boolean(v.clearPass), fromAddress: v.fromAddress, fromName: v.fromName,
-    replyTo: v.replyTo, copySubject: v.copySubject,
+    replyTo: v.replyTo,
   });
 }
 
@@ -1198,16 +1197,17 @@ async function listsPage() {
 async function linksPage() {
   const base = ctx.me.baseUrl;
   const links = [
-    ['In-store / kiosk', `${base}/`, 'For the tablet at the front desk and the QR code in your lobby. Uses today\'s date.'],
-    ['Sign ahead (choose date)', `${base}/date`, 'For confirmation emails and texts. Guests choose their date, room and time.'],
+    ['In-store / kiosk', `${base}/`, 'For the tablet at the front desk and the QR code in your lobby. Guests choose their room, then a time today.', 'kiosk'],
+    ['Live: games right now', `${base}/live`, 'For the lobby tablet or a sign by the door. Opens on the games starting around now, so guests just tap theirs.', 'live'],
+    ['Sign ahead (choose date)', `${base}/date`, 'For confirmation emails and texts. Guests choose their date, room and time.', 'ahead'],
     ['Waiver only', `${base}/?justSign=true`, 'Skips room and time. Put these waivers into a game from Signed waivers.'],
   ];
   const isLocal = /localhost|127\.0\.0\.1/.test(base);
   return {
     html: `
       ${isLocal ? '<div class="notice warn">These links point at this computer (localhost). Once the system is hosted online, set BASE_URL to the real address and they will update.</div>' : ''}
-      <div class="grid3">
-        ${links.map(([title, url, hint], i) => `
+      <div class="grid2">
+        ${links.map(([title, url, hint, flyer]) => `
           <div class="panel qr-card">
             <h2>${title}</h2>
             <img src="/api/admin/qr.svg?text=${encodeURIComponent(url)}" alt="QR code for ${esc(url)}">
@@ -1216,7 +1216,7 @@ async function linksPage() {
             <div class="actions" style="justify-content:center">
               <button class="btn-light btn-sm" data-act="copy" data-url="${esc(url)}">Copy link</button>
               <a class="btn btn-light btn-sm" href="${esc(url)}" target="_blank" rel="noopener">Open</a>
-              ${i === 0 ? `<a class="btn btn-sm" href="/admin/flyer" target="_blank" rel="noopener">Print flyer</a>` : ''}
+              ${flyer ? `<a class="btn btn-sm" href="#/setup/flyer?link=${flyer}">QR flyer</a>` : ''}
             </div>
           </div>`).join('')}
       </div>
@@ -1228,6 +1228,252 @@ async function linksPage() {
       async copy(d) {
         await navigator.clipboard.writeText(d.url);
         toast('Link copied');
+      },
+    },
+  };
+}
+
+// ---------- wording: every guest-facing line ----------
+
+async function wordingPage() {
+  const { groups, values } = await GET('/wording');
+  const OPEN = { waiver: ['/', 'Open the waiver page'], board: ['/leaderboard', 'Open the leaderboard'] };
+  const field = (it) => {
+    const v = values[it.key] ?? it.default;
+    const changed = v !== it.default;
+    const input = it.long || it.default.length > 90
+      ? `<textarea name="t:${esc(it.key)}" rows="2" maxlength="600">${esc(v)}</textarea>`
+      : `<input type="text" name="t:${esc(it.key)}" value="${esc(v)}" maxlength="600">`;
+    return `<div class="w-line ${changed ? 'changed' : ''}" data-key="${esc(it.key)}" data-default="${esc(it.default)}" data-search="${esc(`${it.label} ${v} ${it.default}`.toLowerCase())}">
+      <div class="w-label">${esc(it.label)}
+        ${it.vars ? `<span class="w-vars">${it.vars.split(' ').map((x) => `<code>${esc(x)}</code>`).join('')}</span>` : ''}
+        <button type="button" class="w-reset" data-act="resetLine" data-key="${esc(it.key)}">Reset</button></div>
+      ${input}
+      ${it.hint ? `<small class="muted">${esc(it.hint)}</small>` : ''}
+    </div>`;
+  };
+  const edited = (g) => g.items.filter((it) => (values[it.key] ?? it.default) !== it.default).length;
+  return {
+    html: `
+      <p class="muted">Every line guests read, in your own words. Blank a line or press Reset to go back to the default.
+        Words in braces, like <code>{name}</code>, are filled in for each guest.</p>
+      <div class="w-tools">
+        <input type="search" class="w-search" placeholder="Find a line..." aria-label="Find a line">
+        <div class="w-jump">${groups.map((g) => `<a href="#/setup/wording" data-act="jump" data-id="${esc(g.id)}">${esc(g.title)}${edited(g) ? ` <span class="w-count">${edited(g)}</span>` : ''}</a>`).join('')}</div>
+      </div>
+      <form data-form="save" class="w-form" autocomplete="off">
+        ${groups.map((g) => `
+          <section class="panel w-group" id="w-${esc(g.id)}">
+            <div class="w-head"><div><h2>${esc(g.title)}</h2><p class="muted small">${esc(g.where)}</p></div>
+              ${OPEN[g.id] ? `<a class="btn btn-light btn-sm" href="${OPEN[g.id][0]}" target="_blank" rel="noopener">${OPEN[g.id][1]}</a>` : ''}</div>
+            ${g.note ? `<p class="notice info small">${esc(g.note)}</p>` : ''}
+            <div class="w-lines">${g.items.map(field).join('')}</div>
+          </section>`).join('')}
+        <p class="muted center w-none" hidden>No lines match.</p>
+        <div class="brand-save"><button type="submit">Save wording</button></div>
+      </form>`,
+    after() {
+      const f = document.querySelector('.w-form');
+      f.addEventListener('input', (e) => {
+        const line = e.target.closest('.w-line');
+        if (line) line.classList.toggle('changed', e.target.value.trim() !== line.dataset.default);
+      });
+      document.querySelector('.w-search').addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        f.querySelectorAll('.w-line').forEach((l) => { l.hidden = Boolean(q) && !l.dataset.search.includes(q); });
+        f.querySelectorAll('.w-group').forEach((g) => { g.hidden = ![...g.querySelectorAll('.w-line')].some((l) => !l.hidden); });
+        f.querySelector('.w-none').hidden = [...f.querySelectorAll('.w-group')].some((g) => !g.hidden);
+      });
+    },
+    forms: {
+      async save(f) {
+        const text = {};
+        for (const el of f.elements) if (el.name?.startsWith('t:')) text[el.name.slice(2)] = el.value;
+        await PUT('/settings', { text });
+        toast('Wording saved. Guests see it right away.');
+        reload();
+      },
+    },
+    actions: {
+      resetLine(d) {
+        const line = document.querySelector(`.w-line[data-key="${CSS.escape(d.key)}"]`);
+        const el = line.querySelector('input, textarea');
+        el.value = line.dataset.default;
+        line.classList.remove('changed');
+        el.focus();
+      },
+      jump(d) {
+        document.getElementById(`w-${d.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+    },
+  };
+}
+
+// ---------- the printable QR flyer ----------
+
+const lum = (hex) => {
+  const n = parseInt(String(hex).slice(1), 16);
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+};
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+// What step 2 says by default for each kind of link; it follows the link until someone edits it.
+const FLYER_LINKS = [
+  ['kiosk', 'For today', 'Pick your room & time'],
+  ['live', 'Live: games right now', 'Tap your game'],
+  ['ahead', 'Sign ahead', 'Pick your room & time'],
+];
+const flyerStep = (link) => FLYER_LINKS.find(([k]) => k === link)?.[2];
+
+async function flyerPage(_, q) {
+  const { settings: s } = await GET('/settings');
+  const c = s.colors;
+  const fl = { ...s.flyer };
+  // From Setup → Links: start on that link (kept when the flyer is saved).
+  const asked = q?.get('link');
+  if (flyerStep(asked) && asked !== fl.link) {
+    if (fl.step2 === flyerStep(fl.link)) fl.step2 = flyerStep(asked);
+    fl.link = asked;
+  }
+  // What a blank colour means: follow the page colours.
+  const auto = { accent: () => c.button, headerBg: () => c.bar, headerText: (f) => textOn(f.elements.headerBg.value) };
+  const colorField = (name, label, value, hint = '') => `<label class="color-field"><input type="color" name="${name}" value="${esc(value)}"><span>${label}${hint ? `<small class="muted">${hint}</small>` : ''}</span></label>`;
+  const check = (name, label, on) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}> ${label}</label>`;
+  const headerBg = fl.headerBg || c.bar;
+  const PRESETS = {
+    light: { background: '#ffffff', text: '#1d1d1f', qrDark: '#111111', qrLight: '#ffffff', accent: c.button, headerBg: c.bar },
+    dark: { background: '#121216', text: '#f4f4f6', qrDark: '#111111', qrLight: '#ffffff', accent: c.button, headerBg: '#1f1f26' },
+    brand: { background: c.button, text: textOn(c.button), qrDark: '#111111', qrLight: '#ffffff', accent: textOn(c.button), headerBg: c.bar },
+  };
+
+  const read = (f) => {
+    const d = formData(f);
+    const nullIfAuto = (k) => (d[k].toLowerCase() === auto[k](f).toLowerCase() ? null : d[k]);
+    return {
+      link: d.link, headline: d.headline, lead: d.lead, showSteps: d.showSteps, step1: d.step1, step2: d.step2, step3: d.step3,
+      footer: d.footer, showHeader: d.showHeader, showUrl: d.showUrl, font: d.font, paper: d.paper,
+      background: d.background, text: d.text, qrDark: d.qrDark, qrLight: d.qrLight,
+      accent: nullIfAuto('accent'), headerBg: nullIfAuto('headerBg'), headerText: nullIfAuto('headerText'),
+    };
+  };
+
+  return {
+    html: `
+      <form class="brand-layout" data-form="save" autocomplete="off">
+        <div class="brand-main">
+          <section class="panel">
+            <h2>Words</h2>
+            <label class="f"><span>Headline</span><input type="text" name="headline" maxlength="80" value="${esc(fl.headline)}"></label>
+            <label class="f"><span>Under the headline</span><input type="text" name="lead" maxlength="200" value="${esc(fl.lead)}"></label>
+            <div class="f-label" style="margin-top:6px">Steps ${check('showSteps', 'Show the steps', fl.showSteps)}</div>
+            <div class="row fl-steps">
+              <label class="f"><span>1</span><input type="text" name="step1" maxlength="60" value="${esc(fl.step1)}"></label>
+              <label class="f"><span>2</span><input type="text" name="step2" maxlength="60" value="${esc(fl.step2)}"></label>
+              <label class="f"><span>3</span><input type="text" name="step3" maxlength="60" value="${esc(fl.step3)}"></label>
+            </div>
+            <label class="f"><span>Small print at the bottom <small class="muted">(optional)</small></span><input type="text" name="footer" maxlength="160" value="${esc(fl.footer)}" placeholder="Questions? Ask a game master."></label>
+          </section>
+
+          <section class="panel">
+            <h2>The code</h2>
+            <div class="seg-choice" role="radiogroup" aria-label="Where the code goes">
+              ${FLYER_LINKS.map(([k, l]) => `<label class="${fl.link === k ? 'on' : ''}"><input type="radio" name="link" value="${k}" ${fl.link === k ? 'checked' : ''}> ${l}</label>`).join('')}
+            </div>
+            <p class="muted small" style="margin:8px 0 12px">"For today" asks for the room, then the time. "Live" opens on the games starting around now, so guests just tap theirs. Both suit a sign in your lobby. "Sign ahead" suits flyers that go home with people, or a window sign.</p>
+            <div class="color-grid">
+              ${colorField('qrDark', 'Code', fl.qrDark)}
+              ${colorField('qrLight', 'Behind the code', fl.qrLight)}
+            </div>
+            <div class="notice warn small fl-qr-warn" style="margin:12px 0 0" hidden></div>
+            <div style="margin-top:12px">${check('showUrl', 'Print the web address under the code', fl.showUrl)}</div>
+          </section>
+
+          <section class="panel">
+            <h2>Colours &amp; style</h2>
+            <div class="fl-presets"><span class="muted small">Start from</span>
+              <button type="button" class="btn-light btn-sm" data-act="preset" data-p="light">Light</button>
+              <button type="button" class="btn-light btn-sm" data-act="preset" data-p="dark">Dark</button>
+              <button type="button" class="btn-light btn-sm" data-act="preset" data-p="brand">My button colour</button></div>
+            <div class="color-grid">
+              ${colorField('background', 'Background', fl.background)}
+              ${colorField('text', 'Text', fl.text)}
+              ${colorField('accent', 'Headline &amp; step numbers', fl.accent || c.button, 'starts as your button colour')}
+              ${colorField('headerBg', 'Top band', headerBg, 'starts as your top-bar colour')}
+              ${colorField('headerText', 'Top band text', fl.headerText || textOn(headerBg), 'when there is no logo')}
+            </div>
+            <div class="row" style="margin-top:14px">
+              <label class="f"><span>Font</span><select name="font">${opt('modern', 'Modern (clean sans-serif)', fl.font)}${opt('classic', 'Classic (serif)', fl.font)}${opt('friendly', 'Friendly (rounded)', fl.font)}${opt('mono', 'Typewriter', fl.font)}</select></label>
+              <label class="f"><span>Paper</span><select name="paper">${opt('letter', 'US Letter (8.5 × 11 in)', fl.paper)}${opt('a4', 'A4', fl.paper)}</select></label>
+            </div>
+            <div style="margin-top:4px">${check('showHeader', 'Top band with your logo or name', fl.showHeader)}</div>
+            <p class="muted small">The logo comes from <a href="#/setup/brand">Personalization</a>. Printers can't reach the very edge of the paper, so a coloured background gets a thin white border.</p>
+          </section>
+          <div class="brand-save"><button type="submit">Save flyer</button> <button type="button" class="btn-light" data-act="print">Save &amp; print</button></div>
+        </div>
+
+        <aside class="brand-previews">
+          <div class="preview-card">
+            <div class="preview-label">Flyer</div>
+            <div class="fl-frame-wrap"><iframe id="flyer-preview" class="fl-frame" title="Flyer preview" src="/admin/flyer?preview=1" tabindex="-1"></iframe></div>
+          </div>
+        </aside>
+      </form>`,
+    after() {
+      const f = document.querySelector('.brand-layout');
+      const frame = document.getElementById('flyer-preview');
+      const wrap = frame.parentElement;
+      const fit = () => {
+        const [w, h] = f.elements.paper.value === 'a4' ? [794, 1123] : [816, 1056];
+        const scale = wrap.clientWidth / w;
+        Object.assign(frame.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${scale})` });
+        wrap.style.height = `${Math.round(h * scale)}px`;
+      };
+      const warn = () => {
+        const dark = f.elements.qrDark.value, light = f.elements.qrLight.value;
+        const box = f.querySelector('.fl-qr-warn');
+        const msg = lum(dark) > lum(light) ? 'The code is lighter than its background. Many phone cameras can\'t read light-on-dark codes: make the code the darker colour.'
+          : contrast(dark, light) < 4 ? 'These two colours are close together, so some phones may not read the code. Use a darker code or a lighter background.' : '';
+        box.textContent = msg;
+        box.hidden = !msg;
+      };
+      const send = () => {
+        frame.contentWindow?.postMessage({ type: 'flyer', flyer: { ...read(f), accent: f.elements.accent.value, headerBg: f.elements.headerBg.value, headerText: f.elements.headerText.value } }, location.origin);
+      };
+      let timer;
+      const update = () => { clearTimeout(timer); timer = setTimeout(send, 120); warn(); };
+      window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'flyer-ready') send(); });
+      f.addEventListener('input', update);
+      f.addEventListener('change', (e) => {
+        if (e.target.name === 'link') {
+          f.querySelectorAll('.seg-choice label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+          // Step 2 follows the link while it still says one of the defaults.
+          if (FLYER_LINKS.some(([, , step]) => step === f.elements.step2.value)) f.elements.step2.value = flyerStep(e.target.value);
+        }
+        if (e.target.name === 'paper') fit();
+        update();
+      });
+      fit();
+      warn();
+      new ResizeObserver(fit).observe(wrap);
+    },
+    forms: {
+      async save(f) {
+        await PUT('/settings', { flyer: read(f) });
+        toast('Flyer saved');
+      },
+    },
+    actions: {
+      preset(d) {
+        const f = document.querySelector('.brand-layout');
+        for (const [k, v] of Object.entries(PRESETS[d.p])) f.elements[k].value = v;
+        f.elements.headerText.value = textOn(f.elements.headerBg.value);
+        f.dispatchEvent(new Event('input'));
+      },
+      async print() {
+        const f = document.querySelector('.brand-layout');
+        await PUT('/settings', { flyer: read(f) });
+        window.open('/admin/flyer', '_blank', 'noopener');
       },
     },
   };
@@ -1494,12 +1740,10 @@ async function discordPage() {
             ${step(1, d.appId && d.publicKeySet, `At <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> press <b>New Application</b> (name it e.g. "Escape Room Waivers").
               From <b>General Information</b>, copy the <b>Application ID</b> and <b>Public Key</b> into the form.`)}
             ${step(2, d.botTokenSet, `On the <b>Bot</b> page: <b>Reset Token</b> &rarr; copy it into the form. Turn <b>Public Bot</b> off, so only you can add it to servers.`)}
-            ${step(3, false, `Back on <b>General Information</b>, set <b>Interactions Endpoint URL</b> to
-              <span class="code">${esc(d.endpoint)}</span><button type="button" class="btn-light btn-sm" data-act="copy" data-text="${esc(d.endpoint)}">Copy</button>
-              and save. (Discord checks it right away; it only works after step 1 is saved here.)`)}
-            ${step(4, Boolean(d.commandsRegisteredAt), `Press <b>Add the commands</b> below, so /photo, /complete and /queue appear in Discord.`)}
-            ${step(5, Boolean(d.guildId), `${d.inviteUrl ? `<a href="${esc(d.inviteUrl)}" target="_blank" rel="noopener">Add the bot to your staff server</a>` : 'Add the bot to your staff server (link appears after step 1)'},
-              then use any command there once and approve the server here.`)}
+            ${step(3, Boolean(d.commandsRegisteredAt && d.lastSeenAt), `Press <b>Connect to Discord</b> below. It tells Discord to send commands here and adds /photo, /complete and /queue.
+              <small class="muted">(Doing it by hand instead: on <b>General Information</b>, set <b>Interactions Endpoint URL</b> to <span class="code" style="display:inline">${esc(d.endpoint)}</span> and save.)</small>`)}
+            ${step(4, Boolean(d.guildId), `${d.inviteUrl ? `<a href="${esc(d.inviteUrl)}" target="_blank" rel="noopener">Add the bot to your staff server</a>` : 'Add the bot to your staff server (link appears after step 1)'},
+              type <code>/photo</code> there once, and approve the server here.`)}
           </ol>
         </div>
         <form class="panel" data-form="save" autocomplete="off">
@@ -1511,14 +1755,30 @@ async function discordPage() {
             <small class="muted">Only people with this role can use the commands. In Discord: Settings &rarr; Advanced &rarr; Developer Mode, then right-click the role &rarr; Copy Role ID.</small></label>
           <div class="inline">
             <button type="submit" class="btn-light">Save</button>
-            <button type="button" data-act="register" ${d.appId && d.botTokenSet ? '' : 'disabled'}>Add the commands</button>
+            <button type="button" data-act="register" ${d.appId && d.botTokenSet ? '' : 'disabled'}>${d.commandsRegisteredAt ? 'Reconnect to Discord' : 'Connect to Discord'}</button>
           </div>
+          <div id="discord-check" class="discord-check" ${d.appId && d.botTokenSet ? '' : 'hidden'}><span class="muted small">Checking the connection with Discord...</span></div>
           <dl class="kv" style="margin-top:16px">
             <dt>Server</dt><dd>${d.guildId ? `<b>${esc(d.guildName || d.guildId)}</b> <button type="button" class="link small" data-act="disconnect">Remove</button>` : '<span class="muted">Not approved yet</span>'}</dd>
             <dt>Commands</dt><dd>${d.commandsRegisteredAt ? `Added ${fmtStamp(d.commandsRegisteredAt)}` : '<span class="muted">Not added yet</span>'}</dd>
+            <dt>Last heard from Discord</dt><dd>${d.lastSeenAt ? fmtStamp(d.lastSeenAt) : '<span class="muted">Never</span>'}</dd>
           </dl>
         </form>
       </div>`,
+    async after() {
+      const box = document.getElementById('discord-check');
+      if (!box || box.hidden) return;
+      let c;
+      try { c = await GET('/discord/check'); } catch (err) { box.innerHTML = `<div class="notice warn small">${esc(err.message)}</div>`; return; }
+      const items = [];
+      if (!c.sameApp) items.push(['warn', 'The bot token belongs to a different Discord app than the Application ID. Copy both from the same app.']);
+      else if (!c.keyMatches) items.push(['warn', 'The Public Key doesn\'t match this app. Copy it again from General Information and save.']);
+      if (c.endpointElsewhere) items.push(['warn', `Discord is sending commands to <span class="code" style="display:inline">${esc(c.endpointElsewhere)}</span>. Press <b>Reconnect to Discord</b> to send them here.`]);
+      else if (!c.endpointOk) items.push(['warn', 'Discord isn\'t sending commands here yet, so /photo shows no games. Press <b>Connect to Discord</b>.']);
+      if (c.endpointOk && c.keyMatches && c.sameApp) items.push(['ok', d.guildId ? 'Connected. Discord sends commands here.' : 'Connected. Now add the bot to your staff server, type /photo there, and approve the server here.']);
+      if (c.botPublic) items.push(['info', 'Anyone with a link could add this bot to their server (it won\'t work there, but it\'s tidier to stop it): on the Bot page, turn off <b>Public Bot</b>.']);
+      box.innerHTML = items.map(([k, m]) => `<div class="notice ${k === 'ok' ? 'ok' : k} small">${k === 'ok' ? '&#10003; ' : ''}${m}</div>`).join('');
+    },
     forms: {
       async save(f) {
         const v = formData(f);
@@ -1531,7 +1791,7 @@ async function discordPage() {
       async copy(dd) { await navigator.clipboard.writeText(dd.text); toast('Copied'); },
       async register() {
         const r = await POST('/discord/register');
-        toast(`Added ${r.commands.join(', ')}`);
+        toast(`${r.endpoint === 'set' ? 'Connected. ' : ''}Commands added: ${r.commands.join(', ')}`);
         reload();
       },
       async approve() { await POST('/discord/approve'); toast('Server approved'); reload(); },
@@ -1582,7 +1842,8 @@ async function brandPage() {
           </section>
 
           <section class="panel">
-            <h2>Waiver page colours</h2>
+            <h2>Page colours</h2>
+            <p class="muted small">For the waiver page and the other pages guests see: rating, tip, game and leaderboard pages. The QR flyer has <a href="#/setup/flyer">its own colours</a>.</p>
             <div class="color-grid">
               ${colorField('c_bar', 'Top bar', c.bar)}
               ${colorField('c_background', 'Background', c.background)}

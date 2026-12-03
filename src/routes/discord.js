@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import {
   discordStatus, saveDiscordCredentials, registerCommands, approvePendingGuild, disconnectDiscord,
-  verifySignature, handleInteraction, followUp,
+  verifySignature, handleInteraction, followUp, connectEndpoint, checkConnection, markSeen,
 } from '../services/discord.js';
 
 export function discordHook(req, res) {
@@ -15,6 +15,7 @@ export function discordHook(req, res) {
   }
   let body;
   try { body = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).send('bad json'); }
+  try { markSeen(); } catch { /* never block a reply on this */ }
   let out;
   try {
     out = handleInteraction(body);
@@ -43,5 +44,7 @@ discordAdmin.put('/credentials', (req, res) => {
 });
 
 discordAdmin.post('/register', async (req, res) => res.json(await registerCommands()));
+discordAdmin.post('/connect', async (req, res) => res.json({ endpoint: await connectEndpoint() }));
+discordAdmin.get('/check', async (req, res) => res.json(await checkConnection()));
 discordAdmin.post('/approve', (req, res) => { approvePendingGuild(); res.json({ ok: true }); });
 discordAdmin.post('/disconnect', (req, res) => { disconnectDiscord(); res.json({ ok: true }); });

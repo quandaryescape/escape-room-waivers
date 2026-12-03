@@ -11,6 +11,7 @@ results and a review request when the game is done. It runs on one small server 
 
 **Waivers and check-in**
 - Kiosk mode for tablets at the front desk, plus "sign before you arrive" links and QR codes
+- A live page that opens on the games starting around now, so guests tap theirs instead of picking a room and a time
 - Parents and guardians sign for minors; adults can't be signed as minors
 - Returning guests check in with email + last name, and their details are filled in for them
 - A question builder: pick the questions, required or optional, with your own custom ones
@@ -45,6 +46,9 @@ results and a review request when the game is done. It runs on one small server 
 
 **Your brand**
 - Logo, colours, browser-tab and home-screen icon, and one email design for every email guests get
+- Page colours (background included) carried through the waiver, rating, tip, game and leaderboard pages
+- Your own wording for every line guests read, with the defaults one click away
+- A printable QR flyer with your own headline, steps, colours, font and paper size, previewed as you edit
 
 **Import**
 - Import customers from a CSV, including the "Export Users" file from Escape Games Global with past game history
@@ -113,6 +117,7 @@ Open `https://waivers.yourescaperoom.com/admin` and log in as `admin` with the p
 `deploy/server.env`. Change it under your name (top right) → Your account. Then work through **Setup**:
 
 1. **Personalization:** business name, logo, colours, tab icon and email look
+   (and **Wording**, if you'd like guests to read your own words)
 2. **Rooms & times:** your rooms and their time slots (four sample rooms are created to start)
 3. **Waiver text:** replace the sample waiver with yours (lawyer-reviewed)
 4. **Questions** and **Waiver form:** what guests are asked
@@ -120,8 +125,8 @@ Open `https://waivers.yourescaperoom.com/admin` and log in as `admin` with the p
 6. **Logins:** a login for each staff member
 7. **Bookings**, **Photos & results**, **Social media**, **Discord bot**, **Marketing**: as you need them; each page explains its setup
 
-Point a tablet at `https://waivers.yourescaperoom.com/` for the kiosk, and print the QR flyer from
-Setup → Links & QR code.
+Point a tablet at `https://waivers.yourescaperoom.com/` for the kiosk (or `/live` to open on the
+games starting around now), and design and print a QR flyer from Setup → QR flyer.
 
 ### Updating
 

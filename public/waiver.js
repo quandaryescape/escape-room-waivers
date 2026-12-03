@@ -1,6 +1,8 @@
 // Public waiver page. One screen at a time:
 // room -> (date) -> time -> been here before? -> (find me) -> who -> (how many minors) -> (guardian playing?) -> form -> team name -> done
 
+import { wording, textOn } from '/theme.js';
+
 const app = document.getElementById('app');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,11 +24,14 @@ const params = new URLSearchParams(location.search);
 const BOOKING_TOKEN = location.pathname.match(/^\/b\/([\w-]{6,})/)?.[1] || null;
 const MODE = BOOKING_TOKEN ? 'booking'
   : ['true', '1'].includes(params.get('justSign')) ? 'justSign'
-  : location.pathname.replace(/\/+$/, '') === '/date' ? 'advance' : 'kiosk';
+  : location.pathname.replace(/\/+$/, '') === '/date' ? 'advance'
+  : location.pathname.replace(/\/+$/, '') === '/live' ? 'live' : 'kiosk';
+// /live is the kiosk with a different first screen: the games starting around now.
 // Signing from home (sign-ahead or a booking link): no kiosk timers.
 const REMOTE = MODE === 'advance' || MODE === 'booking';
 
 let C = null;          // config from the server
+let t = wording();     // guest-facing lines (Setup → Wording)
 let S = null;          // this guest's progress
 let sigPad = null;
 let doneTimer = null;
@@ -72,19 +77,67 @@ function startOver(keepGame = false) {
   go(keepGame || MODE === 'booking' ? afterGame() : firstStep(), { replace: true });
 }
 
-const firstStep = () => (MODE === 'justSign' || MODE === 'booking' ? afterGame() : 'room');
+const firstStep = () => (MODE === 'justSign' || MODE === 'booking' ? afterGame() : MODE === 'live' ? 'live' : 'room');
 const afterGame = () => (C.waiver.returningCheckin ? 'returning' : 'who');
 
 // ---------- views ----------
 
+const initials = (name) => name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w) && !/^(the|to|of|at|a)$/i.test(w)).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+const roomPic = (r) => `<span class="pic" ${r.image ? `style="background-image:url('${esc(r.image)}')"` : ''}>${r.image ? '' : esc(initials(r.name))}</span>`;
+// "Booked · 3 of 6 signed" under a time.
+const bookedLabel = (s) => {
+  if (!s.booked) return '';
+  if (!s.signed) return t('slotBooked');
+  return `${t('slotBooked')} &middot; ${signedLabel(s)}`;
+};
+const signedLabel = (s) => (s.players ? t('slotSignedOf', { signed: s.signed, players: s.players }) : t('slotSigned', { signed: s.signed }));
+const CHEVRON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
 const views = {
+  // The live page's first screen: today's games starting around now, grouped by start time.
+  async live() {
+    S.liveAt = Date.now(); // before loading, so a failed load is retried too
+    const L = await api('live');
+    const groups = [];
+    for (const g of L.games) {
+      let group = groups.find((x) => x.time === g.time);
+      if (!group) groups.push(group = { time: g.time, minutes: g.minutes, games: [] });
+      group.games.push(g);
+    }
+    const anyBooked = L.games.some((g) => g.booked);
+    const when = (m) => (m > 2 ? ['', t('liveStartsIn', { minutes: m })]
+      : m >= -2 ? ['now', t('liveStartsNow')]
+      : ['past', t('liveStarted', { minutes: -m })]);
+    const sub = (g) => (g.team ? [esc(g.team), g.signed ? signedLabel(g) : ''].filter(Boolean).join(' &middot; ') : bookedLabel(g));
+    return `
+      <h1 class="center">${t('liveHeading')}</h1>
+      <p class="muted center">${L.later ? t('liveLater') : groups.length ? t('liveNote') : t('liveNone')}</p>
+      ${groups.map((grp) => {
+        const [cls, label] = L.later ? ['', ''] : when(grp.minutes);
+        return `
+        <section class="live-group">
+          <div class="live-time"><b>${fmtTime(grp.time)}</b>${label ? `<span class="live-when ${cls}">${label}</span>` : ''}</div>
+          <div class="live-games">
+            ${grp.games.map((g) => `
+              <button class="live-game${anyBooked && !g.booked ? ' open' : ''}" data-act="liveGame" data-room="${g.roomId}" data-name="${esc(g.room)}" data-date="${L.date}" data-time="${g.time}">
+                ${roomPic({ name: g.room, image: g.image })}
+                <span class="lg-body"><span class="name">${esc(g.room)}</span>${sub(g) ? `<span class="lg-sub">${sub(g)}</span>` : ''}</span>
+                <span class="lg-go">${CHEVRON}</span>
+              </button>`).join('')}
+          </div>
+        </section>`;
+      }).join('')}
+      <p class="center live-other"><button class="btn-link" data-act="liveOther">${t('liveOther')}</button></p>`;
+  },
+
   room() {
     return `
-      <h1 class="center">Which room are you playing?</h1>
+      ${S.history.length ? nav() : ''}
+      <h1 class="center">${t('roomHeading')}</h1>
       <div class="rooms">
         ${C.rooms.map((r) => `
           <button class="room" data-act="room" data-id="${r.id}">
-            <span class="pic" ${r.image ? `style="background-image:url('${esc(r.image)}')"` : ''}>${r.image ? '' : esc(r.name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w) && !/^(the|to|of|at|a)$/i.test(w)).map((w) => w[0]).join('').slice(0, 3).toUpperCase())}</span>
+            ${roomPic(r)}
             <span class="name">${esc(r.name)}</span>
           </button>`).join('')}
       </div>`;
@@ -95,34 +148,30 @@ const views = {
     const label = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtDate(d));
     return `
       ${nav()}
-      <h1>What day are you playing?</h1>
-      <p class="muted">It's important to choose the correct date.</p>
+      <h1>${t('dateHeading')}</h1>
+      <p class="muted">${t('dateNote')}</p>
       <div class="date-quick">
         ${days.map((d, i) => `<button data-act="date" data-date="${d}" class="${S.date === d ? 'on' : ''}">${label(d, i)}</button>`).join('')}
       </div>
       <div class="field">
-        <label for="date-other">Another date</label>
+        <label for="date-other">${t('dateOther')}</label>
         <input type="date" id="date-other" min="${C.today}" max="${addDays(C.today, C.waiver.advanceDays)}" value="${esc(S.date || '')}">
       </div>
-      <button data-act="dateOther">Continue</button>`;
+      <button data-act="dateOther">${t('continue')}</button>`;
   },
 
   async time() {
     const { slots, filtered } = await api(`slots?room=${S.room.id}&date=${S.date}${S.allTimes ? '&all=1' : ''}`);
     const anyBooked = slots.some((s) => s.booked);
-    const label = (s) => {
-      if (!s.booked) return '';
-      const of = s.players ? ` of ${s.players}` : '';
-      return `<span class="slot-sub">Booked${s.signed ? ` &middot; ${s.signed}${of} signed` : ''}</span>`;
-    };
+    const label = (s) => (s.booked ? `<span class="slot-sub">${bookedLabel(s)}</span>` : '');
     return `
       ${nav()}
-      <h1>What time is your game?</h1>
+      <h1>${t('timeHeading')}</h1>
       <p class="muted">${esc(S.room.name)} &middot; ${fmtDate(S.date, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
       ${slots.length
         ? `<div class="choices">${slots.map((s) => `<button data-act="time" data-time="${s.time}" class="${anyBooked && !s.booked ? 'btn-ghost' : ''}">${fmtTime(s.time)}${label(s)}</button>`).join('')}</div>`
-        : `<div class="card soft">There are no games in this room on that day. Please check your booking, or ask a game master.</div>`}
-      ${filtered ? '<p class="center"><button class="btn-link" data-act="allTimes">Don\'t see your time? Show all times</button></p>' : ''}`;
+        : `<div class="card soft">${t('noGames')}</div>`}
+      ${filtered ? `<p class="center"><button class="btn-link" data-act="allTimes">${t('showAllTimes')}</button></p>` : ''}`;
   },
 
   returning() {
@@ -130,11 +179,11 @@ const views = {
     return `
       ${nav()}
       ${b ? `<div class="card soft"><b>${esc(b.room)}</b> &middot; ${fmtDate(b.date)} &middot; ${fmtTime(b.time)}${b.firstName ? `<br><span class="muted small">${esc(b.firstName)}'s booking${b.players ? ` for ${b.players}` : ''}${b.signed ? ` &middot; ${b.signed} signed so far` : ''}</span>` : ''}</div>` : ''}
-      <h1>Have you played with us before?</h1>
-      <p class="muted">If you've signed our waiver before, we can fill in your details for you.</p>
+      <h1>${t('returningHeading')}</h1>
+      <p class="muted">${t('returningNote')}</p>
       <div class="choices wide">
-        <button data-act="returning" data-v="been">Yes, I've been here before</button>
-        <button data-act="returning" data-v="new" class="btn-ghost" style="font-size:18px;padding:18px">No, it's my first time</button>
+        <button data-act="returning" data-v="been">${t('returningYes')}</button>
+        <button data-act="returning" data-v="new" class="btn-ghost" style="font-size:18px;padding:18px">${t('returningNo')}</button>
       </div>`;
   },
 
@@ -142,23 +191,23 @@ const views = {
     const r = S.lookupResult;
     let results = '';
     if (r && r.matches.length > 1) {
-      results = `<h2>Which one is you?</h2><div class="choices wide">${r.matches.map((m, i) => `
+      results = `<h2>${t('whichOne')}</h2><div class="choices wide">${r.matches.map((m, i) => `
         <button data-act="pickMatch" data-i="${i}">${esc(m.customer.first_name)} ${esc(m.customer.last_name)}</button>`).join('')}</div>`;
     } else if (r && !r.matches.length) {
       results = `
         <div class="card soft">
-          <p><b>We couldn't find you.</b> Check the spelling, or try the email you used last time.</p>
-          <button data-act="newGuest" class="btn-ghost">Continue as a new guest</button>
+          <p><b>${t('lookupNotFound')}</b> ${t('lookupNotFoundNote')}</p>
+          <button data-act="newGuest" class="btn-ghost">${t('continueNew')}</button>
         </div>`;
     }
     return `
       ${nav()}
-      <h1>Welcome back!</h1>
-      <p class="muted">Enter the email and last name you used last time.</p>
+      <h1>${t('lookupHeading')}</h1>
+      <p class="muted">${t('lookupNote')}</p>
       <form data-form="lookup" class="card">
-        <div class="field"><label for="lk-email">Email</label><input type="email" id="lk-email" name="email" autocomplete="email" inputmode="email" required value="${esc(S.lookupEmail || '')}"></div>
-        <div class="field"><label for="lk-last">Last name</label><input type="text" id="lk-last" name="lastName" autocomplete="family-name" required value="${esc(S.lookupLast || '')}"></div>
-        <button type="submit" class="btn-big">Find me</button>
+        <div class="field"><label for="lk-email">${t('email')}</label><input type="email" id="lk-email" name="email" autocomplete="email" inputmode="email" required value="${esc(S.lookupEmail || '')}"></div>
+        <div class="field"><label for="lk-last">${t('lastName')}</label><input type="text" id="lk-last" name="lastName" autocomplete="family-name" required value="${esc(S.lookupLast || '')}"></div>
+        <button type="submit" class="btn-big">${t('lookupButton')}</button>
       </form>
       ${results}`;
   },
@@ -169,10 +218,10 @@ const views = {
     return `
       ${nav()}
       ${hi}
-      <h1>Who are you signing for?</h1>
+      <h1>${t('whoHeading')}</h1>
       <div class="choices wide">
-        <button data-act="who" data-v="adult">Just me<br><span class="small" style="font-weight:400">I'm ${C.waiver.adultAge} or older</span></button>
-        <button data-act="who" data-v="minors">Me and minor(s)<br><span class="small" style="font-weight:400">I'm a parent or guardian signing for kids under ${C.waiver.adultAge}</span></button>
+        <button data-act="who" data-v="adult">${t('whoAdult')}<br><span class="small" style="font-weight:400">${t('whoAdultNote', { age: C.waiver.adultAge })}</span></button>
+        <button data-act="who" data-v="minors">${t('whoMinors')}<br><span class="small" style="font-weight:400">${t('whoMinorsNote', { age: C.waiver.adultAge })}</span></button>
       </div>`;
   },
 
@@ -180,15 +229,15 @@ const views = {
     const n = Array.from({ length: C.waiver.maxMinors }, (_, i) => i + 1);
     return `
       ${nav()}
-      <h1>How many minors are you signing for?</h1>
+      <h1>${t('minorCountHeading')}</h1>
       <div class="choices nums">${n.map((i) => `<button data-act="minors" data-n="${i}">${i}</button>`).join('')}</div>`;
   },
 
   guardian() {
     return `
       ${nav()}
-      <h1>Will you be playing in this game too?</h1>
-      <p class="muted">Choose "No" if you're dropping the kids off or just watching.</p>
+      <h1>${t('guardianHeading')}</h1>
+      <p class="muted">${t('guardianNote')}</p>
       <div class="choices">
         <button data-act="guardian" data-v="yes">Yes</button>
         <button data-act="guardian" data-v="no">No</button>
@@ -204,62 +253,62 @@ const views = {
     const c = S.checkin?.customer;
     return `
       ${nav()}
-      <h1>${S.checkin ? `Welcome back, ${esc(c.first_name)}!` : 'Sign the waiver'}</h1>
+      <h1>${S.checkin ? t('formHeadingReturning', { name: c.first_name }) : t('formHeading')}</h1>
       ${S.room ? `<p class="muted">${esc(S.room.name)} &middot; ${fmtDate(S.date)} &middot; ${fmtTime(S.time)}</p>` : ''}
       <form data-form="sign" novalidate>
         ${showSummary ? `
           <div class="card soft summary">
             <dl>
-              <dt>Name</dt><dd>${esc(c.first_name)} ${esc(c.last_name)}</dd>
-              <dt>Email</dt><dd>${esc(c.email || '')}</dd>
-              ${c.phone ? `<dt>Phone</dt><dd>${esc(c.phone)}</dd>` : ''}
+              <dt>${t('summaryName')}</dt><dd>${esc(c.first_name)} ${esc(c.last_name)}</dd>
+              <dt>${t('email')}</dt><dd>${esc(c.email || '')}</dd>
+              ${c.phone ? `<dt>${t('summaryPhone')}</dt><dd>${esc(c.phone)}</dd>` : ''}
             </dl>
-            <button type="button" class="btn-ghost" data-act="editDetails">Edit</button>
+            <button type="button" class="btn-ghost" data-act="editDetails">${t('editDetails')}</button>
           </div>` : ''}
         <div id="details" ${showSummary ? 'hidden' : ''}>
-          <h2>${minorsMode ? "Parent or guardian's details" : 'Your details'}</h2>
+          <h2>${minorsMode ? t('guardianDetailsHeading') : t('detailsHeading')}</h2>
           <div class="row2">
-            ${input('first_name', 'First name', pre.first_name, { required: true, auto: 'given-name' })}
-            ${input('last_name', 'Last name', pre.last_name, { required: true, auto: 'family-name' })}
+            ${input('first_name', t.raw('firstName'), pre.first_name, { required: true, auto: 'given-name' })}
+            ${input('last_name', t.raw('lastName'), pre.last_name, { required: true, auto: 'family-name' })}
           </div>
-          ${input('email', 'Email', pre.email, { type: 'email', required: C.waiver.emailRequired, auto: 'email' })}
+          ${input('email', t.raw('email'), pre.email, { type: 'email', required: C.waiver.emailRequired, auto: 'email' })}
           ${C.questions.filter((q) => !alwaysShown(q)).map((q) => question(q, pre)).join('')}
         </div>
         ${optionalQuestions(pre)}
         ${minorsMode ? minorsSection(pre) : ''}
-        <h2>Please read the waiver</h2>
+        <h2>${t('readHeading')}</h2>
         <div class="waiver-text">${paragraphs(w.body)}</div>
         ${minorsMode && w.guardianText ? `<div class="card soft fine" style="margin-top:12px">${paragraphs(w.guardianText)}</div>` : ''}
-        <h2>Agree and sign</h2>
+        <h2>${t('signHeading')}</h2>
         ${w.esignText ? `<p class="fine">${esc(w.esignText)}</p>` : ''}
-        <label class="check strong"><input type="checkbox" name="consent" ${pre.consent ? 'checked' : ''}> I AGREE TO THE TERMS PROVIDED AND CONSENT TO THE USE OF MY ELECTRONIC SIGNATURE</label>
-        <label class="check"><input type="checkbox" name="email_copy" ${pre.email_copy ? 'checked' : ''}> Email me a copy of this waiver</label>
+        <label class="check strong"><input type="checkbox" name="consent" ${pre.consent ? 'checked' : ''}> ${t('consentLabel')}</label>
+        <label class="check"><input type="checkbox" name="email_copy" ${pre.email_copy ? 'checked' : ''}> ${t('emailCopyLabel')}</label>
         <div class="field" style="margin-top:16px">
-          <div class="label req">Sign below with your finger or mouse</div>
-          <div class="sig-wrap" id="sig-wrap"><canvas id="sig"></canvas><span class="hint" id="sig-hint">Sign here</span></div>
-          <div class="sig-actions"><button type="button" class="btn-link" data-act="clearSig">Clear signature</button></div>
+          <div class="label req">${t('signHere')}</div>
+          <div class="sig-wrap" id="sig-wrap"><canvas id="sig"></canvas><span class="hint" id="sig-hint">${t('signHint')}</span></div>
+          <div class="sig-actions"><button type="button" class="btn-link" data-act="clearSig">${t('clearSignature')}</button></div>
         </div>
         <div id="form-error" class="error" hidden></div>
-        <button type="submit" class="btn-big" id="submit-btn">Sign waiver</button>
+        <button type="submit" class="btn-big" id="submit-btn">${t('signButton')}</button>
       </form>`;
   },
 
   team() {
     const g = S.result.game;
     return `
-      <h1>You're signed in!</h1>
-      <p>What will your team be called?</p>
+      <h1>${t('teamHeading')}</h1>
+      <p>${t('teamQuestion')}</p>
       <form data-form="team" class="card">
         <div class="field">
-          <label for="team-name">Team name</label>
+          <label for="team-name">${t('teamLabel')}</label>
           <input type="text" id="team-name" name="teamName" maxlength="40" required value="${esc(S.teamDraft || '')}" placeholder="${esc(randomTeam())}">
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button type="button" class="btn-ghost" data-act="randomTeam">Randomize</button>
-          <button type="submit" style="flex:1">Save team name</button>
+          <button type="button" class="btn-ghost" data-act="randomTeam">${t('teamRandom')}</button>
+          <button type="submit" style="flex:1">${t('teamSave')}</button>
         </div>
       </form>
-      <p class="center"><button class="btn-link" data-act="skipTeam">Skip, someone else will name us</button></p>
+      <p class="center"><button class="btn-link" data-act="skipTeam">${t('teamSkip')}</button></p>
       <p class="muted center small">${esc(g.room)} &middot; ${fmtTime(g.time)}</p>`;
   },
 
@@ -268,34 +317,36 @@ const views = {
     const g = r.game;
     const a = r.achievements;
     const stats = (r.stats && r.stats.played > 0
-      ? `<div class="stat-row"><div class="stat"><b>${r.stats.played}</b>rooms played</div><div class="stat"><b>${r.stats.escaped || 0}</b>escaped</div>${a ? `<div class="stat"><b>${a.points}</b>points</div>` : ''}</div>` : '')
+      ? `<div class="stat-row"><div class="stat"><b>${r.stats.played}</b>${t('statPlayed')}</div><div class="stat"><b>${r.stats.escaped || 0}</b>${t('statEscaped')}</div>${a ? `<div class="stat"><b>${a.points}</b>${t('statPoints')}</div>` : ''}</div>` : '')
       + (a && a.earned.length ? `<div class="badges">${a.earned.map((x) => `<span class="badge" title="${esc(x.desc)}">${esc(x.icon)} ${esc(x.name)}</span>`).join('')}</div>` : '');
     const kiosk = !REMOTE;
+    const signedCount = (n) => (n === 1 ? t('signedOne') : t('signedMany', { n }));
+    const team = (name) => t('teamIs', { team: '\u0000' }).replace('\u0000', `<b>${esc(name)}</b>`);
     if (MODE === 'booking') {
       return `
       <div class="done">
         <div class="tick">&#10003;</div>
-        <h1>You're all set, ${esc(r.firstName)}!</h1>
-        <p>See you at ${esc(g?.room || S.booking?.room || '')} on ${fmtDate(S.date)} at ${fmtTime(S.time)}.</p>
-        ${g ? `<div class="card soft">${g.teamName ? `Team: <b>${esc(g.teamName)}</b><br>` : ''}<span class="muted small">${g.players} ${g.players === 1 ? 'person has' : 'people have'} signed for this game</span></div>` : ''}
-        ${r.returning ? `<p>Thanks for coming back!</p>${stats}` : ''}
-        <p class="muted small">Everyone in your group needs to sign. Share this page's link with them, or they can sign when they arrive.</p>
+        <h1>${t('doneHeading', { name: r.firstName })}</h1>
+        <p>${t('doneRemote', { room: g?.room || S.booking?.room || '', date: fmtDate(S.date), time: fmtTime(S.time) })}</p>
+        ${g ? `<div class="card soft">${g.teamName ? `${team(g.teamName)}<br>` : ''}<span class="muted small">${signedCount(g.players)}</span></div>` : ''}
+        ${r.returning ? `<p>${t('returningThanks')}</p>${stats}` : ''}
+        <p class="muted small">${t('doneShareNote')}</p>
         <div class="choices wide" style="margin-top:16px">
-          ${navigator.share ? '<button data-act="share">Share the link with my group</button>' : ''}
-          <button data-act="nextGuest" class="btn-ghost" style="font-size:18px;padding:16px">Sign for someone else</button>
+          ${navigator.share ? `<button data-act="share">${t('shareButton')}</button>` : ''}
+          <button data-act="nextGuest" class="btn-ghost" style="font-size:18px;padding:16px">${t('signAnother')}</button>
         </div>
       </div>`;
     }
     return `
       <div class="done">
         <div class="tick">&#10003;</div>
-        <h1>You're all set, ${esc(r.firstName)}!</h1>
-        <p>${esc(C.waiver.doneMessage)}</p>
-        ${g ? `<div class="card soft"><b>${esc(g.room)}</b> &middot; ${fmtDate(g.date)} &middot; ${fmtTime(g.time)}${g.teamName ? `<br>Team: <b>${esc(g.teamName)}</b>` : ''}<br><span class="muted small">${g.players} ${g.players === 1 ? 'player has' : 'players have'} signed for this game</span></div>` : ''}
-        ${r.returning ? `<p>Thanks for coming back!</p>${stats}` : ''}
+        <h1>${t('doneHeading', { name: r.firstName })}</h1>
+        <p>${t('doneMessage')}</p>
+        ${g ? `<div class="card soft"><b>${esc(g.room)}</b> &middot; ${fmtDate(g.date)} &middot; ${fmtTime(g.time)}${g.teamName ? `<br>${team(g.teamName)}` : ''}<br><span class="muted small">${signedCount(g.players)}</span></div>` : ''}
+        ${r.returning ? `<p>${t('returningThanks')}</p>${stats}` : ''}
         <div class="choices wide" style="margin-top:24px">
-          ${g ? `<button data-act="nextGuest">Next person in this group</button>` : ''}
-          <button data-act="startOver" class="btn-ghost" style="font-size:18px;padding:16px">${kiosk ? 'Start over' : 'Sign for someone else'}</button>
+          ${g ? `<button data-act="nextGuest">${t('nextInGroup')}</button>` : ''}
+          <button data-act="startOver" class="btn-ghost" style="font-size:18px;padding:16px">${kiosk ? t('startOver') : t('signAnother')}</button>
         </div>
         ${kiosk ? `<p class="muted small" id="countdown"></p>` : ''}
       </div>`;
@@ -303,8 +354,8 @@ const views = {
 };
 
 function nav() {
-  const backBtn = S.history.length ? '<button class="btn-ghost" data-act="back">&larr; Back</button>' : '<span></span>';
-  return `<div class="topnav">${backBtn}<button class="btn-reset" data-act="reset">Start over</button></div>`;
+  const backBtn = S.history.length ? `<button class="btn-ghost" data-act="back">&larr; ${t('back')}</button>` : '<span></span>';
+  return `<div class="topnav">${backBtn}<button class="btn-reset" data-act="reset">${t('startOver')}</button></div>`;
 }
 
 function paragraphs(text) {
@@ -334,8 +385,8 @@ function question(q, pre) {
   const check = (label, strong) => `<div class="field" data-q="${name}" style="margin-bottom:8px"><label class="check ${strong ? 'strong' : ''}" style="margin:0"><input type="checkbox" name="${name}" ${v ? 'checked' : ''}> ${esc(label)}</label>${help}</div>`;
   switch (q.type) {
     case 'birthday':
-      if (q.mode === 'birthdate') return input(name, 'Your birthdate', v, { type: 'date', required: true, auto: 'bday', extra: `max="${C.today}"`, help: q.help });
-      return check(`I am ${C.waiver.adultAge} years or older`);
+      if (q.mode === 'birthdate') return input(name, t.raw('birthdate'), v, { type: 'date', required: true, auto: 'bday', extra: `max="${C.today}"`, help: q.help });
+      return check(t.raw('ageCheck', { age: C.waiver.adultAge }));
     case 'gender':
       return `<div class="field" data-q="${name}"><div class="label ${req}">${esc(q.label)}</div>${pills(name, C.genderOptions, v)}${help}</div>`;
     case 'yesno':
@@ -384,18 +435,18 @@ function minorsSection(pre) {
   const bd = C.waiver.requireMinorBirthdate;
   const rows = pre.minors;
   return `
-    <h2>Minors you're signing for</h2>
+    <h2>${t('minorsHeading')}</h2>
     <div class="card" id="minors">
-      ${saved.length ? `<p class="muted small">Tap everyone who's with you today.</p>${saved.map((m) => `
+      ${saved.length ? `<p class="muted small">${t('tapMinors')}</p>${saved.map((m) => `
         <label class="check"><input type="checkbox" name="saved_minor" value="${m.id}" ${pre.savedMinors.includes(String(m.id)) ? 'checked' : ''}> ${esc(m.first_name)} ${esc(m.last_name)}</label>`).join('')}` : ''}
       ${rows.map((m, i) => `
         <div class="minor ${bd ? 'has-bd' : ''}">
-          ${input(`minor_first_${i}`, `Minor #${saved.length + i + 1} first name`, m.first_name, { required: true })}
-          ${input(`minor_last_${i}`, 'Last name', m.last_name ?? pre.last_name, { required: true })}
-          ${bd ? input(`minor_bd_${i}`, 'Birthdate', m.birthdate, { type: 'date', required: true, extra: `max="${C.today}"` }) : ''}
-          <button type="button" class="btn-link rm" data-act="rmMinor" data-i="${i}">Remove</button>
+          ${input(`minor_first_${i}`, t.raw('minorFirst', { n: saved.length + i + 1 }), m.first_name, { required: true })}
+          ${input(`minor_last_${i}`, t.raw('minorLast'), m.last_name ?? pre.last_name, { required: true })}
+          ${bd ? input(`minor_bd_${i}`, t.raw('minorBirthdate'), m.birthdate, { type: 'date', required: true, extra: `max="${C.today}"` }) : ''}
+          <button type="button" class="btn-link rm" data-act="rmMinor" data-i="${i}">${t('removeMinor')}</button>
         </div>`).join('')}
-      <button type="button" class="btn-ghost" data-act="addMinor">+ Add ${saved.length || rows.length ? 'another' : 'a'} minor</button>
+      <button type="button" class="btn-ghost" data-act="addMinor">${saved.length || rows.length ? t('addAnotherMinor') : t('addMinor')}</button>
     </div>`;
 }
 
@@ -516,7 +567,7 @@ function startDoneCountdown() {
   if (!el || REMOTE) return;
   let left = C.waiver.kioskResetSeconds;
   const tick = () => {
-    el.textContent = `This screen resets in ${left} seconds.`;
+    el.textContent = t.raw('countdown', { seconds: left });
     if (left-- <= 0) startOver();
   };
   tick();
@@ -568,9 +619,16 @@ const actions = {
     go('time');
   },
   time(d) { S.time = d.time; go(afterGame()); },
+  liveGame(d) {
+    S.room = C.rooms.find((r) => String(r.id) === d.room) || { id: Number(d.room), name: d.name };
+    S.date = d.date;
+    S.time = d.time;
+    go(afterGame());
+  },
+  liveOther() { S.date = C.today; go('room'); },
   allTimes() { S.allTimes = true; render(); },
   share() {
-    navigator.share?.({ title: 'Sign your waiver', text: `Please sign your waiver for ${S.booking?.room || 'our game'} before we play:`, url: `${location.origin}${location.pathname}` }).catch(() => {});
+    navigator.share?.({ title: C.business.name, text: t.raw('shareMessage', { room: S.booking?.room || C.business.name }), url: `${location.origin}${location.pathname}` }).catch(() => {});
   },
 
   returning(d) {
@@ -643,14 +701,14 @@ async function submitLookup(form) {
   S.lookupLast = lastName;
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Looking...';
+  btn.innerHTML = `<span class="spinner"></span> ${t('looking')}`;
   try {
     S.lookupResult = await api('lookup', { email, lastName });
     if (S.lookupResult.matches.length === 1) return useMatch(S.lookupResult.matches[0]);
     render();
   } catch (err) {
     btn.disabled = false;
-    btn.textContent = 'Find me';
+    btn.textContent = t.raw('lookupButton');
     alertBox(form, err.message);
   }
 }
@@ -664,8 +722,8 @@ function alertBox(after, msg) {
 async function submitSign(form) {
   const d = collectForm();
   const w = await loadWaiver();
-  if (!d.consent) return showFormError({ message: 'Please check the box to agree to the terms.', field: 'consent' });
-  if (!sigPad || sigPad.isEmpty()) return showFormError({ message: 'Please sign in the box.', field: 'signature' });
+  if (!d.consent) return showFormError({ message: t.raw('needConsent'), field: 'consent' });
+  if (!sigPad || sigPad.isEmpty()) return showFormError({ message: t.raw('needSignature'), field: 'signature' });
 
   const answers = {};
   for (const q of C.questions) answers[q.key] = d[`q_${q.key}`];
@@ -693,7 +751,7 @@ async function submitSign(form) {
 
   const btn = document.getElementById('submit-btn');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Saving...';
+  btn.innerHTML = `<span class="spinner"></span> ${t('saving')}`;
   try {
     S.result = await api('sign', payload);
     S.draft = null;
@@ -703,7 +761,7 @@ async function submitSign(form) {
     S.history = [];
   } catch (err) {
     btn.disabled = false;
-    btn.textContent = 'Sign waiver';
+    btn.textContent = t.raw('signButton');
     showFormError(err);
   }
 }
@@ -761,7 +819,9 @@ app.addEventListener('input', (e) => {
 // Kiosk: if someone walks away mid-waiver, start over after 3 minutes of no activity.
 ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true }));
 setInterval(() => {
-  if (MODE === 'kiosk' && S && !['room', 'done'].includes(S.step) && Date.now() - lastActivity > 180_000) startOver();
+  if (['kiosk', 'live'].includes(MODE) && S && ![firstStep(), 'done'].includes(S.step) && Date.now() - lastActivity > 180_000) startOver();
+  // The live page keeps its list current while it sits on the first screen.
+  if (S?.step === 'live' && Date.now() - S.liveAt > 60_000 && Date.now() - lastActivity > 20_000) render();
 }, 15_000);
 
 // ---------- start ----------
@@ -769,6 +829,7 @@ setInterval(() => {
 async function init() {
   try {
     C = await api('config');
+    t = wording(C.text);
     if (C.testMode) document.body.insertAdjacentHTML('afterbegin', '<div class="test-banner">Test system: waivers signed here are not real.</div>');
   } catch (err) {
     app.innerHTML = `<div class="error">${esc(err.message)}</div>`;
@@ -781,6 +842,7 @@ async function init() {
   root.setProperty('--btn', col.button);
   root.setProperty('--btn-text', col.buttonText);
   root.setProperty('--bar', col.bar);
+  root.setProperty('--bar-text', textOn(col.bar));
   root.setProperty('--reset', col.reset);
   root.setProperty('--reset-text', col.resetText);
   document.title = `Waiver - ${C.business.name}`;
@@ -805,7 +867,7 @@ async function init() {
       S.time = b.time;
     } catch (err) {
       // Unknown/old link: fall back to the normal sign-ahead flow with a note.
-      app.innerHTML = `<div class="card soft">${esc(err.message)}</div><p><a class="btn" href="/date">Sign the waiver</a></p>`;
+      app.innerHTML = `<div class="card soft">${esc(err.message)}</div><p><a class="btn" href="/date">${t('formHeading')}</a></p>`;
       return;
     }
     const me = params.get('me');

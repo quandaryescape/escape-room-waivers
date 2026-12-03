@@ -65,9 +65,10 @@ app.use(tipPublic);
 app.use('/uploads', express.static(path.join(config.dataDir, 'uploads'), { maxAge: '7d', index: false }));
 app.get('/vendor/signature_pad.js', (req, res) => res.sendFile(path.join(root, 'node_modules/signature_pad/dist/signature_pad.umd.min.js')));
 
-// Waiver page: "/" (in-store kiosk, today's games), "/date" (sign ahead, choose a date) and
+// Waiver page: "/" (in-store kiosk, today's games), "/live" (kiosk showing the games around now),
+// "/date" (sign ahead, choose a date) and
 // "/b/<token>" (a booking's own link: room, date and time already chosen).
-app.get(['/', '/date', '/b/:token'], (req, res) => res.sendFile(path.join(pub, 'waiver.html')));
+app.get(['/', '/live', '/date', '/b/:token'], (req, res) => res.sendFile(path.join(pub, 'waiver.html')));
 app.get('/leaderboard', (req, res) => res.sendFile(path.join(pub, 'leaderboard.html')));
 app.get('/g/:token', (req, res) => res.sendFile(path.join(pub, 'game.html')));
 app.get('/gm/:token', (req, res) => res.sendFile(path.join(pub, 'gm.html')));

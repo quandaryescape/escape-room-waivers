@@ -1,10 +1,12 @@
 // Public leaderboard. Add ?tv=1 for the lobby TV: big, dark, rotates through rooms on its own.
+import { applyTheme, wording } from '/theme.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
 const TV = params.get('tv') === '1';
 let period = params.get('period') || null;
 let data = null;
+let t = wording();
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const mmss = (s) => (s === null || s === undefined ? '-' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
@@ -16,9 +18,8 @@ async function load() {
   data = await res.json();
   if (!res.ok) throw new Error(data.error || 'The leaderboard is not available.');
   period = data.period;
-  const root = document.documentElement.style;
-  root.setProperty('--bar', data.colors.bar);
-  root.setProperty('--accent', data.colors.button);
+  applyTheme(data.colors);
+  t = wording(data.text);
   document.title = `${data.title} - ${data.business.name}`;
   document.getElementById('bar').innerHTML = data.business.logo
     ? `<img src="${esc(data.business.logo)}" alt="${esc(data.business.name)}">`
@@ -26,7 +27,7 @@ async function load() {
 }
 
 function rows(top) {
-  if (!top.length) return '<div class="empty">No escapes yet. Will it be you?</div>';
+  if (!top.length) return `<div class="empty">${t('empty')}</div>`;
   return `<ol class="rank">${top.map((e) => `
     <li><a class="row" href="/g/${encodeURIComponent(e.token)}">
       <span class="pos p${e.rank}">${e.rank}</span>
@@ -54,7 +55,7 @@ function renderPage() {
         ${stats(b.stats)}
         ${rows(b.top)}
       </section>`).join('')}</div>
-    ${data.recent.length ? `<h2 class="center" style="margin-top:36px">Recent escapes</h2>
+    ${data.recent.length ? `<h2 class="center" style="margin-top:36px">${t('recent')}</h2>
       <div class="recent">${data.recent.map((e) => `
         <a href="/g/${encodeURIComponent(e.token)}">${e.photo ? `<img src="${photoUrl(e)}" alt="" loading="lazy">` : '<div class="noimg"></div>'}
           <div class="info"><b>${esc(e.team)}</b><br><span class="muted">${esc(e.room)} &middot; ${mmss(e.seconds)}</span></div></a>`).join('')}</div>` : ''}
@@ -87,8 +88,8 @@ function renderTv() {
       </div>
       <div class="tv-side">
         <div class="logo">${data.business.logo ? `<img src="${esc(data.business.logo)}" alt="">` : `<div class="name">${esc(data.business.name)}</div>`}</div>
-        <div class="qr"><img src="/api/public/qr.svg" alt=""><b>Scan to sign your waiver</b></div>
-        ${recent ? `<div class="tv-recent"><img src="${photoUrl(recent, 'full')}" alt=""><div class="cap">Latest escape: <b>${esc(recent.team)}</b> &middot; ${esc(recent.room)} &middot; ${mmss(recent.seconds)}</div></div>` : ''}
+        <div class="qr"><img src="/api/public/qr.svg" alt=""><b>${t('tvScan')}</b></div>
+        ${recent ? `<div class="tv-recent"><img src="${photoUrl(recent, 'full')}" alt=""><div class="cap">${t('tvLatest')} <b>${esc(recent.team)}</b> &middot; ${esc(recent.room)} &middot; ${mmss(recent.seconds)}</div></div>` : ''}
       </div>
     </div>`;
   const bar = document.getElementById('progress');

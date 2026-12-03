@@ -183,6 +183,7 @@ export const DEFAULTS = {
     pendingGuildId: '',     // a server that tried to use it and is waiting for approval
     pendingGuildName: '',
     commandsRegisteredAt: null,
+    lastSeenAt: null,       // the last time a signed request from Discord arrived
   },
   // Instagram + Facebook Page posting (services/social.js, Setup → Social). Tokens are encrypted.
   social: {
@@ -226,10 +227,34 @@ export const DEFAULTS = {
     endHour: 20,
     footer: "You're getting this because you said yes to emails from {business} when you signed a waiver.",
   },
+  // The printable QR flyer (Setup → QR flyer). Blank colours follow the page colours.
+  flyer: {
+    link: 'kiosk',          // kiosk (/: room and time for today) | live (/live: today's games around now) | ahead (/date: guests pick the date)
+    headline: 'Skip the line!',
+    lead: 'Scan with your phone camera to sign your waiver.',
+    showSteps: true,
+    step1: 'Scan the code',
+    step2: 'Pick your room & time',
+    step3: 'Sign & play!',
+    footer: '',             // a small line at the bottom, e.g. "Questions? Ask a game master."
+    showHeader: true,       // the top band with the logo or business name
+    showUrl: true,
+    background: '#ffffff',
+    text: '#1d1d1f',
+    accent: null,           // headline highlight and step numbers; blank = the button colour
+    headerBg: null,         // blank = the top-bar colour
+    headerText: null,       // blank = readable on the header
+    qrDark: '#111111',
+    qrLight: '#ffffff',
+    font: 'modern',         // modern | classic | friendly | mono
+    paper: 'letter',        // letter | a4
+  },
+  // Setup → Wording: changed guest-facing lines, { 'waiver.roomHeading': '...' } (src/wording.js).
+  text: {},
   questions: DEFAULT_QUESTIONS,
 };
 
-const SECTIONS = ['business', 'waiver', 'colors', 'email', 'bookings', 'overlay', 'results', 'google', 'leaderboard', 'marketing', 'social', 'queue', 'discord', 'branding'];
+const SECTIONS = ['business', 'waiver', 'colors', 'email', 'bookings', 'overlay', 'results', 'google', 'leaderboard', 'marketing', 'social', 'queue', 'discord', 'branding', 'flyer', 'text'];
 
 let cache = null;
 

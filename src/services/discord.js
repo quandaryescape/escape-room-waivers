@@ -24,11 +24,14 @@ const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
 // ---------- setup ----------
 
+const endpointUrl = () => `${config.baseUrl.replace(/\/$/, '')}/hooks/discord`;
+const botHeaders = (s) => ({ Authorization: `Bot ${decryptSecret(s.botTokenEnc)}`, 'Content-Type': 'application/json' });
+
 export function discordStatus(s = getSettings().discord) {
   return {
     appId: s.appId, publicKeySet: Boolean(s.publicKey), botTokenSet: Boolean(s.botTokenEnc), roleId: s.roleId || '',
     guildId: s.guildId, guildName: s.guildName, pendingGuildId: s.pendingGuildId, pendingGuildName: s.pendingGuildName,
-    commandsRegisteredAt: s.commandsRegisteredAt, endpoint: `${config.baseUrl.replace(/\/$/, '')}/hooks/discord`,
+    commandsRegisteredAt: s.commandsRegisteredAt, endpoint: endpointUrl(), lastSeenAt: s.lastSeenAt || null,
     inviteUrl: s.appId ? `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(s.appId)}&scope=applications.commands%20bot&permissions=0` : null,
     ready: Boolean(s.appId && s.publicKey),
   };
@@ -94,7 +97,54 @@ export async function registerCommands() {
     throw bad(res.status === 401 ? 'Discord rejected the bot token. Copy a fresh one from the Bot page.' : `Discord said ${res.status}: ${t.slice(0, 200)}`);
   }
   saveSettings({ discord: { commandsRegisteredAt: nowIso() } });
-  return { commands: COMMANDS.map((c) => `/${c.name}`) };
+  const endpoint = await connectEndpoint();
+  return { commands: COMMANDS.map((c) => `/${c.name}`), endpoint };
+}
+
+// Points the Discord app's "Interactions Endpoint URL" at this system, so nobody has to paste it
+// into Discord's site. Discord checks it straight away by sending a signed ping here.
+export async function connectEndpoint() {
+  const s = getSettings().discord;
+  if (!s.appId || !s.botTokenEnc) throw bad('Save the Application ID and bot token first.');
+  const app = await currentApp(s);
+  if (app.interactions_endpoint_url === endpointUrl()) return 'already';
+  const res = await fetch(`${API}/applications/@me`, {
+    method: 'PATCH', headers: botHeaders(s), body: JSON.stringify({ interactions_endpoint_url: endpointUrl() }), signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    if (/interactions_endpoint_url/i.test(t)) throw bad(`Discord couldn't reach ${endpointUrl()}. Check the Public Key here matches the app's General Information page, then try again.`);
+    throw bad(`Discord said ${res.status}: ${t.slice(0, 200)}`);
+  }
+  return 'set';
+}
+
+async function currentApp(s) {
+  const res = await fetch(`${API}/applications/@me`, { headers: botHeaders(s), signal: AbortSignal.timeout(15_000) });
+  if (res.status === 401) throw bad('Discord rejected the bot token. Copy a fresh one from the Bot page.');
+  if (!res.ok) throw bad(`Discord said ${res.status}.`);
+  return res.json();
+}
+
+// Setup → Discord: is everything pointing the right way?
+export async function checkConnection() {
+  const s = getSettings().discord;
+  if (!s.appId || !s.botTokenEnc) return { ready: false };
+  const app = await currentApp(s);
+  return {
+    ready: true,
+    sameApp: String(app.id) === String(s.appId),
+    keyMatches: String(app.verify_key || '').toLowerCase() === String(s.publicKey || '').toLowerCase(),
+    endpointOk: app.interactions_endpoint_url === endpointUrl(),
+    endpointElsewhere: app.interactions_endpoint_url && app.interactions_endpoint_url !== endpointUrl() ? app.interactions_endpoint_url : null,
+    botPublic: Boolean(app.bot_public),
+  };
+}
+
+// Called for every signed request: remembers (at most every few minutes) that Discord got through.
+export function markSeen() {
+  const last = Date.parse(getSettings().discord.lastSeenAt || '') || 0;
+  if (Date.now() - last > 5 * 60_000) saveSettings({ discord: { lastSeenAt: nowIso() } });
 }
 
 export function approvePendingGuild() {
@@ -126,12 +176,13 @@ export function verifySignature(rawBody, signatureHex, timestamp, publicKeyHex =
 
 const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 
-// Games staff might mean: today's (open or completed, for photos) plus earlier ones still open.
+// Games staff might mean: today's (open or completed, for photos) plus every earlier one still
+// open, the same games the Queue shows.
 function candidateGames({ openOnly = false } = {}) {
   const today = todayYmd();
   const rows = all(`${GAME_LIST_SQL} WHERE g.cancelled_at IS NULL AND (
-      (g.date = ? ${openOnly ? "AND g.status = 'open'" : ''}) OR (g.status = 'open' AND g.date BETWEEN ? AND ?))
-    ORDER BY g.date DESC, g.time`, today, addDays(today, -3), addDays(today, -1));
+      (g.date = ? ${openOnly ? "AND g.status = 'open'" : ''}) OR (g.status = 'open' AND g.date < ?))
+    ORDER BY g.date DESC, g.time LIMIT 200`, today, today);
   const nowMin = toMin(nowHm());
   // Today's games nearest to now first (the one that just finished is the likely one).
   return rows.sort((a, b) => (a.date === b.date ? Math.abs(toMin(a.time) + 60 - nowMin) - Math.abs(toMin(b.time) + 60 - nowMin) : a.date < b.date ? 1 : -1));
@@ -207,7 +258,10 @@ export function handleInteraction(body) {
   if (body.type === 1) return { response: { type: 1 } }; // Discord checking the endpoint
 
   if (body.type === 4) { // autocomplete
-    if (!allowed(body).ok) return { response: { type: 8, data: { choices: [] } } };
+    // An empty list looks broken, so a reason is shown as the only choice instead.
+    const hint = (text) => ({ response: { type: 8, data: { choices: [{ name: text.slice(0, 100), value: 'none' }] } } });
+    const gate = allowed(body);
+    if (!gate.ok) return hint(`⚠️ ${gate.msg}`);
     const focused = body.data.options?.find((o) => o.focused);
     if (focused?.name === 'gm') {
       const q = String(focused.value || '').toLowerCase();
@@ -215,6 +269,10 @@ export function handleInteraction(body) {
       return { response: { type: 8, data: { choices: gms.slice(0, 25).map((g) => ({ name: g.name, value: String(g.id) })) } } };
     }
     const games = matchGames(focused?.value, { openOnly: body.data.name === 'complete' });
+    if (!games.length) {
+      const q = String(focused?.value || '').trim();
+      return hint(q ? `No game matches "${q.slice(0, 40)}". Try the room or the time, like "${q.match(/\d/) ? 'vault' : '3:30'}".` : 'No games today, and none left to complete.');
+    }
     return { response: { type: 8, data: { choices: games.slice(0, 25).map((g) => ({ name: label(g), value: String(g.id) })) } } };
   }
 

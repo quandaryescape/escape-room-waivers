@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { all, get, run, nowIso } from '../db.js';
 import { config } from '../config.js';
 import { getSettings } from '../settings.js';
+import { wordingFor, fill } from '../wording.js';
 import { sendMail, mailConfigured } from '../lib/mail.js';
 import { wrapEmail, emailTheme } from '../lib/email-layout.js';
 import { fmtDate, fmtTime } from '../lib/time.js';
@@ -52,7 +53,7 @@ export function ratingBlockHtml(links, settings = getSettings()) {
   return `<div style="margin:22px 0 8px;padding:18px 16px;border-radius:${Math.min(12, t.radius)}px;background:#f7f7f9;text-align:center">
     <p style="margin:0 0 6px;font-size:17px;font-weight:700">${esc(q)}</p>
     <p style="margin:0 0 6px;font-size:0;line-height:1">${links.map((u, i) => `<a href="${esc(u)}" title="${i + 1} star${i ? 's' : ''}" style="display:inline-block;padding:0 5px;font-size:38px;line-height:44px;color:#f5b301;text-decoration:none">&#9733;</a>`).join('')}</p>
-    <p style="margin:0;font-size:12px;color:#6b6b73">Tap a star (1 = not great, 5 = amazing)</p></div>`;
+    <p style="margin:0;font-size:12px;color:#6b6b73">${esc(wordingFor('emails', settings).ratingHint)}</p></div>`;
 }
 
 export const ratingText = (links, settings = getSettings()) => `${settings.results.ratingQuestion || 'How was your game?'} Rate us 1-5: ${links[4].replace(/\?s=5$/, '')}`;
@@ -126,15 +127,20 @@ export async function sendReviewRequest(gameId, recipients) {
   const game = get(`${GAME_LIST_SQL} WHERE g.id = ?`, gameId);
   if (!game) return { sent: 0 };
   const s = getSettings();
+  const w = wordingFor('emails', s);
   let sent = 0;
   for (const rcp of recipients) {
     const { links } = ratingRequest(gameId, rcp);
-    const subject = `How was ${game.room_name || 'your game'}?`;
+    const vars = { room: game.room_name || 'your game', team: game.team_name || 'your team', name: rcp.firstName || 'there', business: s.business.name };
+    const subject = fill(w.reviewSubject, vars);
+    const intro = fill(w.reviewIntro, vars);
     const html = wrapEmail({ settings: s, title: subject, preheader: s.results.ratingQuestion || 'How was your game?', content: `
       <p style="margin:0 0 6px;font-size:14px;color:#6b6b73">${esc(game.room_name || '')} &middot; ${esc(fmtDate(game.date))} &middot; ${esc(fmtTime(game.time))}</p>
-      <p style="margin:0 0 4px;font-size:16px">${rcp.firstName ? `Hi ${esc(rcp.firstName)}, ` : ''}thanks for playing${game.team_name ? ` as <b>${esc(game.team_name)}</b>` : ''}!</p>
+      <p style="margin:0 0 4px;font-size:16px">${esc(intro)}</p>
       ${ratingBlockHtml(links, s)}` });
-    const r = await sendMail({ to: rcp.email, subject, html, text: `Thanks for playing! ${ratingText(links, s)}`, customerId: rcp.customerId, kind: 'review_request' });
+    const r = await sendMail({ to: rcp.email, subject, html, text: `${intro}
+
+${ratingText(links, s)}`, customerId: rcp.customerId, kind: 'review_request' });
     if (r.ok) sent++;
   }
   if (sent) run('UPDATE games SET review_requested_at = ? WHERE id = ?', nowIso(), gameId);

@@ -35,6 +35,7 @@ import { marketingAdmin } from './marketing.js';
 import { saveOriginal, deletePhotoFiles, framedFile, thumbFile, overlayKey, overlayPreview, photoAbs, overlaySettings } from '../lib/photos.js';
 import { sendResults, resultsRecipients, buildResultsEmail } from '../services/results.js';
 import { clearIconCache } from '../lib/icons.js';
+import { WORDING, LEGACY, allWording, cleanWording } from '../wording.js';
 import {
   googleStatus, saveCredentials, authUrl, handleCallback, disconnect, createSession, sessionStatus, pickedItems, downloadItem, deleteSession,
 } from '../services/google.js';
@@ -325,7 +326,7 @@ adminApi.put('/settings/email', (req, res) => {
       fromAddress: from,
       fromName: str(b.fromName, 100) || getSettings().business.name,
       replyTo,
-      copySubject: str(b.copySubject, 200) || DEFAULTS.email.copySubject,
+      ...(b.copySubject !== undefined ? { copySubject: str(b.copySubject, 200) || DEFAULTS.email.copySubject } : {}),
     },
   });
   res.json({ ok: true, configured: mailConfigured() });
@@ -370,6 +371,30 @@ adminApi.put('/settings', (req, res) => {
     for (const k of ['emailLogo', 'emailRounded']) if (x[k] !== undefined) x[k] = Boolean(x[k]);
     delete x.iconFile; // set through POST /settings/icon
     clearIconCache();
+  }
+  if (b.flyer) {
+    const x = b.flyer;
+    const HEX = /^#[0-9a-f]{6}$/i;
+    for (const k of ['background', 'text', 'qrDark', 'qrLight']) if (x[k] !== undefined && !HEX.test(String(x[k]))) throw bad('Colours must look like #6a3dc8.');
+    for (const k of ['accent', 'headerBg', 'headerText']) {
+      if (x[k] === undefined) continue;
+      if (x[k] === '' || x[k] === null) x[k] = null;
+      else if (!HEX.test(String(x[k]))) throw bad('Colours must look like #6a3dc8.');
+    }
+    const lens = { headline: 80, lead: 200, step1: 60, step2: 60, step3: 60, footer: 160 };
+    for (const [k, max] of Object.entries(lens)) if (x[k] !== undefined) x[k] = str(x[k], max);
+    for (const k of ['showSteps', 'showHeader', 'showUrl']) if (x[k] !== undefined) x[k] = Boolean(x[k]);
+    if (x.link !== undefined && !['kiosk', 'live', 'ahead'].includes(x.link)) x.link = 'kiosk';
+    if (x.font !== undefined && !['modern', 'classic', 'friendly', 'mono'].includes(x.font)) x.font = 'modern';
+    if (x.paper !== undefined && !['letter', 'a4'].includes(x.paper)) x.paper = 'letter';
+  }
+  if (b.text) {
+    if (typeof b.text !== 'object' || Array.isArray(b.text)) throw bad('Wording must be a list of lines.');
+    b.text = cleanWording(b.text);
+    // A line that used to live on another page: editing it here retires the old setting.
+    for (const [key, [section, field]] of Object.entries(LEGACY)) {
+      if (key in b.text) b[section] = { ...(b[section] || {}), [field]: DEFAULTS[section][field] };
+    }
   }
   if (b.queue) {
     const q = b.queue;
@@ -1157,8 +1182,18 @@ adminApi.delete('/admins/:id', (req, res) => {
 
 adminApi.get('/qr.svg', async (req, res) => {
   const text = String(req.query.text || config.baseUrl).slice(0, 500);
+  const hex = (v, d) => (/^#?[0-9a-f]{6}$/i.test(String(v || '')) ? `#${String(v).replace('#', '')}` : d);
+  const margin = Math.max(0, Math.min(4, Number.parseInt(req.query.margin, 10) || 1));
   res.setHeader('Content-Type', 'image/svg+xml');
-  res.send(await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }));
+  res.send(await QRCode.toString(text, { type: 'svg', margin, errorCorrectionLevel: 'M', color: { dark: hex(req.query.dark, '#000000'), light: hex(req.query.light, '#ffffff') } }));
+});
+
+// Setup → Wording: every guest-facing line, its default and what's saved.
+adminApi.get('/wording', (req, res) => {
+  res.json({
+    groups: WORDING.map((g) => ({ ...g, items: g.items.map(([key, label, def, o = {}]) => ({ key: `${g.id}.${key}`, label, default: def, ...o })) })),
+    values: allWording(),
+  });
 });
 
 // ---------- email marketing (admin only: not in STAFF_ROUTES) ----------
