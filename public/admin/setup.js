@@ -1,7 +1,7 @@
 // Setup pages: rooms + time slots, waiver text, waiver form settings, lists, links/QR, logins.
 
 import { esc, GET, POST, PUT, DEL, toast, modal, confirmBox, formData, fmtDate, fmtTime, fmtStamp, opt, readImage, pickFile, WEEKDAYS } from './core.js';
-import { ctx, reload, navigate, setAccountLabel } from './admin.js';
+import { ctx, reload, navigate, setAccountLabel, onLeave } from './admin.js';
 
 // Setup sections, grouped (shown as a sidebar; a dropdown on small screens).
 const GROUPS = [
@@ -1442,7 +1442,9 @@ async function flyerPage(_, q) {
       };
       let timer;
       const update = () => { clearTimeout(timer); timer = setTimeout(send, 120); warn(); };
-      window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'flyer-ready') send(); });
+      const ready = (e) => { if (e.origin === location.origin && e.data?.type === 'flyer-ready') send(); };
+      window.addEventListener('message', ready);
+      onLeave(() => window.removeEventListener('message', ready));
       f.addEventListener('input', update);
       f.addEventListener('change', (e) => {
         if (e.target.name === 'link') {
@@ -1455,7 +1457,9 @@ async function flyerPage(_, q) {
       });
       fit();
       warn();
-      new ResizeObserver(fit).observe(wrap);
+      const resize = new ResizeObserver(fit);
+      resize.observe(wrap);
+      onLeave(() => resize.disconnect());
     },
     forms: {
       async save(f) {

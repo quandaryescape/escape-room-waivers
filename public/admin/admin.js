@@ -54,8 +54,17 @@ export function setAccountLabel(a) {
   document.getElementById('avatar').textContent = name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 }
 
-export async function route() {
+// Timers and listeners a page starts, stopped when the page reloads or is left, so they never pile up.
+let leaving = [];
+export const onLeave = (fn) => { leaving.push(fn); };
+export const pageInterval = (fn, ms) => { const t = setInterval(fn, ms); onLeave(() => clearInterval(t)); };
+
+let routeSeq = 0;
+// quiet: a refresh of the same page keeps it on screen until the new one is ready (no "Loading..." flash).
+export async function route({ quiet = false } = {}) {
   if (!ctx.me) return;
+  const seq = ++routeSeq;
+  leaving.splice(0).forEach((fn) => fn());
   const hash = location.hash.slice(1) || '/today';
   const [path, qs] = hash.split('?');
   const q = new URLSearchParams(qs || '');
@@ -70,19 +79,21 @@ export async function route() {
   document.querySelectorAll('.top [data-nav]').forEach((a) => a.classList.toggle('on', section.startsWith(`/${a.dataset.nav}`)));
   document.getElementById('account').classList.toggle('on', path === '/account');
   document.getElementById('acct-menu').open = false;
-  main.innerHTML = '<p class="muted">Loading...</p>';
+  if (!quiet) main.innerHTML = '<p class="muted">Loading...</p>';
   try {
     const page = await found[1]({ params: m.slice(1), q, path });
+    if (seq !== routeSeq) return; // a newer page or refresh started while this one loaded
     current = page;
     main.innerHTML = page.html;
     page.after?.();
   } catch (err) {
+    if (seq !== routeSeq) return;
     current = {};
     main.innerHTML = `<div class="notice danger">${esc(err.message)}</div>`;
   }
 }
 
-export const reload = () => route();
+export const reload = () => route({ quiet: true });
 export const navigate = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
 const run = (fn, ...args) => Promise.resolve(fn?.(...args)).catch((err) => toast(err.message, true));
@@ -110,7 +121,7 @@ main.addEventListener('change', (e) => {
   if (el && current.changes?.[el.dataset.change]) run(current.changes[el.dataset.change], el);
 });
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => route());
 
 // ---------- login ----------
 
@@ -408,12 +419,10 @@ async function queuePage({ q }) {
       // Keep the timing up to date (playing → ready → overdue) unless someone is mid-entry.
       const main = document.getElementById('main');
       main.querySelectorAll('.queue-row').forEach((f) => f.addEventListener('input', () => { f.dataset.dirty = '1'; }));
-      const t = setInterval(() => {
-        if (!location.hash.startsWith('#/queue')) return clearInterval(t);
+      pageInterval(() => {
         if (document.getElementById('modal').open || main.querySelector('.queue-row[data-dirty]') || main.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
         reload();
       }, 60_000);
-      window.addEventListener('hashchange', () => clearInterval(t), { once: true });
     },
     changes: {
       date(el) { if (el.value) location.hash = `#/queue?date=${el.value}`; },

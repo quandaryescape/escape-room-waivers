@@ -2,7 +2,7 @@
 // win-back automations, and sending settings. Admin only (the server enforces it too).
 
 import { esc, GET, POST, PUT, DEL, toast, modal, confirmBox, formData, fmtStamp, opt, readImage, pickFile } from './core.js';
-import { navigate, reload } from './admin.js';
+import { navigate, reload, pageInterval } from './admin.js';
 
 const num = (v) => Number(v || 0).toLocaleString();
 const pct = (v) => (v === null || v === undefined ? '-' : `${v}%`);
@@ -464,8 +464,7 @@ function reportPage(d) {
     after() {
       // Keep the numbers fresh while it's sending.
       if (c.status !== 'sending') return;
-      const t = setInterval(() => { if (location.hash === `#/marketing/campaign/${c.id}`) reload(); }, 30_000);
-      window.addEventListener('hashchange', () => clearInterval(t), { once: true });
+      pageInterval(reload, 30_000);
     },
     actions: {
       async view() {
