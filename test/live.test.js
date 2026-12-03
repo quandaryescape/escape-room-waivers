@@ -67,10 +67,12 @@ test('bookings and team names show on each game', () => {
   assert.ok(liveGames({ date: DATE, now: '14:00' }).games.some((x) => pick(x) === 'B 14:10' && x.booked));
 });
 
-test('with "only booked times" on, a room with bookings shows just those', () => {
+test('with "only booked times" on, booked games around now hide the open ones', () => {
   saveSettings({ bookings: { onlyBookedTimes: true } });
   const games = liveGames({ date: DATE, now: '14:00' }).games.map(pick);
-  assert.deepEqual(games, ['B 14:10', 'A 15:30']); // both rooms have bookings today, so open times are hidden
+  assert.deepEqual(games, ['B 14:10', 'A 15:30']); // the open 13:45 games are hidden
+  // Later on, nothing around now is booked: every game shows, even in rooms booked earlier today.
+  assert.deepEqual(liveGames({ date: DATE, now: '17:00' }).games.map(pick), ['A 16:30', 'B 18:00']);
   saveSettings({ bookings: { onlyBookedTimes: false } });
 });
 

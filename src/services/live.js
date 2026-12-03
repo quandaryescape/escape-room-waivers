@@ -21,10 +21,7 @@ export function liveGames({ date = todayYmd(), now = nowHm() } = {}) {
   const teams = all(`SELECT room_id, time, team_name FROM games WHERE date = ? AND cancelled_at IS NULL AND team_name IS NOT NULL AND team_name != ''`, date);
   const every = [];
   rooms.forEach((r, order) => {
-    let slots = slotsWithBookings(r.id, date, slotsFor(r.id, date));
-    // Same rule as the time screen: with "only booked times" on, a room with bookings today shows just those.
-    if (s.bookings.onlyBookedTimes && slots.some((x) => x.booked)) slots = slots.filter((x) => x.booked);
-    for (const slot of slots) {
+    for (const slot of slotsWithBookings(r.id, date, slotsFor(r.id, date))) {
       every.push({
         roomId: r.id, room: r.name, image: r.image, order, time: slot.time,
         booked: slot.booked, players: slot.players, signed: slot.signed,
@@ -34,10 +31,13 @@ export function liveGames({ date = todayYmd(), now = nowHm() } = {}) {
     }
   });
   const byTime = (a, b) => a.minutes - b.minutes || a.order - b.order;
-  let games = every.filter((g) => g.minutes >= -LIVE_BEFORE && g.minutes <= LIVE_AFTER).sort(byTime);
+  // With "only booked times" on, the games shown are just the booked ones when any of them are booked.
+  // This looks at the games around now, not the whole day: a room booked tonight still shows its open game now.
+  const onlyBooked = (list) => (s.bookings.onlyBookedTimes && list.some((g) => g.booked) ? list.filter((g) => g.booked) : list);
+  let games = onlyBooked(every.filter((g) => g.minutes >= -LIVE_BEFORE && g.minutes <= LIVE_AFTER)).sort(byTime);
   let later = false;
   if (!games.length) {
-    const upcoming = every.filter((g) => g.minutes > LIVE_AFTER).sort(byTime);
+    const upcoming = onlyBooked(every.filter((g) => g.minutes > LIVE_AFTER)).sort(byTime);
     const times = [...new Set(upcoming.map((g) => g.time))].slice(0, 2); // the next two start times
     games = upcoming.filter((g) => times.includes(g.time));
     later = games.length > 0;
