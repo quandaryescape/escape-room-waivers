@@ -249,6 +249,12 @@ test('posting: blocked until connected, completed, with photos, and nobody opted
   run(`UPDATE customers SET social_opt_out = 1 WHERE email = 'zoe@example.com'`);
   assert.match(S.blockedReason(g()), /asked not to be posted/);
   run(`UPDATE customers SET social_opt_out = 0 WHERE email = 'zoe@example.com'`);
+  // A minor whose parent opted out keeps the group off social media too, even if the parent isn't playing.
+  const parent = Number(run(`INSERT INTO customers (first_name, last_name, social_opt_out) VALUES ('Parent', 'Tag', 1)`).lastInsertRowid);
+  run(`UPDATE customers SET guardian_id = ? WHERE first_name = 'Kid' AND last_name = 'Tag'`, parent);
+  assert.equal(S.groupOptedOut(game), true);
+  run('UPDATE customers SET social_opt_out = 0 WHERE id = ?', parent);
+  assert.equal(S.groupOptedOut(game), false);
   assert.deepEqual(S.taggedHandles(game), ['max.tag', 'zoe_t']);
 });
 
@@ -312,11 +318,24 @@ test('several photos: an Instagram carousel and one Facebook post; a refused tag
 test('auto-post on completion; skipped (with the reason) when someone opted out', async () => {
   saveSettings({ social: { autoPost: true } });
   const r = await sign({ time: times[6] || times[0], date: addDays(today, 1), signer: { first_name: 'Opt', last_name: 'Out', email: 'opt@example.com' }, answers: { birthday: true, gender: 'Male', social_opt_out: 'yes' } });
+  await sign({ time: times[6] || times[0], date: addDays(today, 1), signer: { first_name: 'Fine', last_name: 'ByMe', email: 'fine@example.com' } });
   await addPhoto(r.game.id);
+
+  // One person opting out is enough. On the Queue, "Post on social" starts unticked for this game only.
+  const q = (await call('GET', `/api/admin/queue?date=${addDays(today, 1)}`)).data;
+  assert.equal(q.send.social, true);
+  assert.equal(q.games.find((g) => g.id === r.game.id).socialOptOut, true);
+  assert.ok(q.games.filter((g) => g.id !== r.game.id).every((g) => g.socialOptOut === false));
+  // The game page says so before the game is even completed.
+  const before = (await call('GET', `/api/admin/games/${r.game.id}`)).data.social;
+  assert.equal(before.optedOut, true);
+  assert.match(before.blocked, /asked not to be posted/);
+
   const restore = fakeMeta();
   try {
-    const res = await call('PUT', `/api/admin/games/${r.game.id}`, { status: 'completed', escaped: true, escape_seconds: 3000 });
-    assert.equal(res.data.autoPosted, 'posting');
+    // Even if "post" is asked for, nothing is posted, and the Queue isn't told it's posting.
+    const res = await call('PUT', `/api/admin/games/${r.game.id}`, { status: 'completed', escaped: true, escape_seconds: 3000, send: { social: true } });
+    assert.equal(res.data.autoPosted, null);
     await new Promise((ok) => setTimeout(ok, 100));
     const row = get('SELECT social_posted_at, social_post_info FROM games WHERE id = ?', r.game.id);
     assert.equal(row.social_posted_at, null);

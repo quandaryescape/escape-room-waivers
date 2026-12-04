@@ -148,6 +148,10 @@ const OPT_OUT_SQL = `SELECT 1 FROM game_players gp JOIN customers c ON c.id = gp
   LEFT JOIN customers gu ON gu.id = c.guardian_id
   WHERE gp.game_id = ? AND (c.social_opt_out = 1 OR (c.is_minor = 1 AND gu.social_opt_out = 1)) LIMIT 1`;
 
+// Someone in the group (or the parent of a minor in it) ticked "Please don't post photos of me on
+// social media": the whole group's photos stay off Instagram and Facebook.
+export const groupOptedOut = (gameId) => Boolean(get(OPT_OUT_SQL, gameId));
+
 export function taggedHandles(gameId) {
   const rows = all(`SELECT c.instagram FROM game_players gp JOIN customers c ON c.id = gp.customer_id
     WHERE gp.game_id = ? AND c.is_minor = 0 AND c.social_opt_out = 0 AND c.instagram IS NOT NULL AND c.instagram <> ''
@@ -179,8 +183,8 @@ export function blockedReason(game, { manual = false } = {}) {
   const s = getSettings().social;
   if (!socialSummary(s).connected) return 'Instagram/Facebook isn\'t connected (Setup → Social).';
   if (!s.postInstagram && !s.postFacebook) return 'Posting to Instagram and Facebook are both switched off (Setup → Social).';
+  if (groupOptedOut(game.id)) return 'Someone in this group asked not to be posted on social media.';
   if (game.status !== 'completed') return 'Complete the game first.';
-  if (get(OPT_OUT_SQL, game.id)) return 'Someone in this group asked not to be posted on social media.';
   if (!manual && s.onlyEscaped && game.escaped !== 1) return 'Only escapes are posted automatically.';
   if (!get('SELECT 1 FROM photos WHERE game_id = ? AND selected = 1', game.id)) return 'There are no shared photos (tick "Share" on at least one photo).';
   return null;
@@ -310,6 +314,7 @@ export function gameSocial(game) {
     postedAt: game.social_posted_at,
     info,
     handles,
+    optedOut: groupOptedOut(game.id),
     blocked: sum.connected ? blockedReason(game, { manual: true }) : null,
     caption: sum.connected ? buildCaption({ ...game, players: game.players }, handles, 'instagram') : null,
   };

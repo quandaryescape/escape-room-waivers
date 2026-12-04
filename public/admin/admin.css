@@ -581,6 +581,8 @@ button.btn-urgent:hover { background: #a42b22; }
 .queue-row > .q-send { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 6px 14px; flex-wrap: wrap; margin-top: -2px; }
 .q-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
 .q-opt input:disabled + * , .q-opt:has(input:disabled) { opacity: .5; cursor: default; }
+.q-opt-blocked { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.q-opt-blocked .tag { font-size: 11px; line-height: 16px; padding: 0 7px; }
 
 /* Ratings */
 .stars-cell { color: #f5b301; letter-spacing: 1px; }

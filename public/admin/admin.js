@@ -346,6 +346,16 @@ async function queuePage({ q }) {
     return '';
   };
 
+  // Someone in the group asked not to be posted: unticked, and it can't be ticked (the server won't post it either).
+  const socialOpt = (g) => {
+    if (!send.socialAvailable) return '';
+    if (g.socialOptOut) {
+      return `<span class="q-opt-blocked" title="Someone in this group asked not to be posted on social media">
+        <label class="q-opt"><input type="checkbox" name="send_social" disabled> 📣 Post on social</label><span class="tag warn">opted out</span></span>`;
+    }
+    return `<label class="q-opt"><input type="checkbox" name="send_social" ${send.social ? 'checked' : ''}> 📣 Post on social</label>`;
+  };
+
   const row = (g) => {
     const ws = waiverState(g);
     const urgent = g.phase === 'overdue';
@@ -366,7 +376,7 @@ async function queuePage({ q }) {
         <div class="q-send" role="group" aria-label="When completed">
           <span class="muted small">On complete:</span>
           <label class="q-opt" ${send.mail ? '' : 'title="Email sending is not set up yet"'}><input type="checkbox" name="send_email" ${send.email ? 'checked' : ''} ${send.mail ? '' : 'disabled'}> 📸 Email photos</label>
-          ${send.socialAvailable ? `<label class="q-opt"><input type="checkbox" name="send_social" ${send.social ? 'checked' : ''}> 📣 Post on social</label>` : ''}
+          ${socialOpt(g)}
           <label class="q-opt" ${send.reviewAvailable ? '' : 'title="Turn on review requests in Setup → Photos & results"'}><input type="checkbox" name="send_review" ${send.review ? 'checked' : ''} ${send.reviewAvailable ? '' : 'disabled'}> ⭐ Ask for a review</label>
         </div>
         ${tidbitsLine(g.insights)}
@@ -575,6 +585,7 @@ function socialRow(g) {
   const errors = [info.instagram?.error && `Instagram: ${info.instagram.error}`, info.facebook?.error && `Facebook: ${info.facebook.error}`].filter(Boolean);
   let line;
   if (so.postedAt) line = `Posted ${fmtStamp(so.postedAt)}${links ? ` &middot; ${links}` : ''}${info.tagged?.length ? ` &middot; tagged ${info.tagged.map((h) => `@${esc(h)}`).join(' ')}` : ''}${info.instagram?.tagsDropped ? ' (Instagram refused the tags)' : ''}.`;
+  else if (so.optedOut) line = "Won't be posted: someone in this group asked not to be posted on social media.";
   else if (so.blocked) line = esc(so.blocked);
   else if (so.autoPost && g.status !== 'completed') line = 'Posts by itself when this game is completed.';
   else line = 'Not posted yet.';
@@ -582,7 +593,7 @@ function socialRow(g) {
   const where = [so.instagram && (so.igUsername ? `@${esc(so.igUsername)}` : 'Instagram'), so.facebook && esc(so.pageName || 'Facebook')].filter(Boolean).join(' and ');
   return `
     <div class="results-row">
-      <div><b>Instagram &amp; Facebook</b> ${so.postedAt ? '<span class="tag ok">posted</span>' : ''}
+      <div><b>Instagram &amp; Facebook</b> ${so.postedAt ? '<span class="tag ok">posted</span>' : so.optedOut ? '<span class="tag warn">opted out</span>' : ''}
         <div class="small muted">${line}${errors.length ? `<br><span class="tag danger">failed</span> ${esc(errors.join(' / '))}` : ''}
           ${!so.postedAt && so.handles?.length && !so.blocked ? `<br>Will tag ${so.handles.map((h) => `@${esc(h)}`).join(' ')}.` : ''}</div>
       </div>
@@ -625,7 +636,7 @@ function photosPanel(g, { inModal = false } = {}) {
         <div class="photo-drop" id="photo-drop">Drop photos here<br><span class="small muted">or click to choose</span></div>
       </div>
       <div id="photo-status" class="small" style="margin-top:8px"></div>
-      ${inModal ? `<p class="muted small" style="margin:14px 0 0">Photos ticked "Share" go in the results email${g.social?.autoPost ? ' and the Instagram/Facebook post' : ''} when the game is completed.</p>
+      ${inModal ? `<p class="muted small" style="margin:14px 0 0">Photos ticked "Share" go in the results email${g.social?.autoPost && !g.social.optedOut ? ' and the Instagram/Facebook post' : ''} when the game is completed.${g.social?.connected && g.social.optedOut ? ' Someone in this group asked not to be posted on social media, so these stay off Instagram and Facebook.' : ''}</p>
         <div class="modal-actions"><button type="button" ${act}="close">Done</button></div>` : `
       <div class="results-row">
         <div>

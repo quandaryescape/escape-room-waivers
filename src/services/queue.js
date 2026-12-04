@@ -11,7 +11,7 @@ import { GAME_LIST_SQL } from './games.js';
 import { gameInsights } from './insights.js';
 import { sendResults, resultsRecipients } from './results.js';
 import { reviewMode, sendReviewRequest } from './reviews.js';
-import { postGame, socialSummary } from './social.js';
+import { postGame, socialSummary, groupOptedOut } from './social.js';
 
 const toMin = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
 const toHm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -34,7 +34,8 @@ export function queueData(date, now = new Date()) {
   const today = todayYmd(config.tz, now);
   const nowMin = toMin(nowHm(config.tz, now));
   const q = getSettings().queue;
-  const withPhase = (g) => ({ ...g, ...phaseOf(g, today, nowMin, q) });
+  // socialOptOut: someone in the group asked not to be posted, so "Post on social" starts unticked (and can't be ticked).
+  const withPhase = (g) => ({ ...g, ...phaseOf(g, today, nowMin, q), socialOptOut: groupOptedOut(g.id) });
   // Heads-up tidbits and the guests' notes for game masters on this day's games (not the earlier, already-played ones).
   const games = all(`${GAME_LIST_SQL} WHERE ${OPEN} AND g.date = ? ORDER BY g.time, r.sort, r.name`, date)
     .map(withPhase).map((g) => {
@@ -151,7 +152,8 @@ export function afterComplete(gameId, want = {}) {
     sendReviewRequest(gameId, resultsRecipients(gameId)).catch((err) => console.error('review request failed', err.message));
   }
   if (social && !g.social_posted_at && socialSummary().connected) {
-    out.autoPosted = 'posting';
+    // Someone in the group opted out: postGame skips it and notes why on the game page.
+    if (!groupOptedOut(gameId)) out.autoPosted = 'posting';
     postGame(gameId, { auto: true }).catch((err) => console.error('social post failed', err.message));
   }
   return out;
