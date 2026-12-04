@@ -66,7 +66,7 @@ function back() {
 
 // Questions shown every time, even when a returning guest's details are collapsed.
 // Custom questions aren't saved on the profile, so they're asked every visit too.
-const alwaysShown = (q) => !q.builtin || ['team_photo', 'marketing', 'social_opt_out', 'instagram'].includes(q.key) || q.type === 'attest';
+const alwaysShown = (q) => !q.builtin || ['gm_note', 'team_photo', 'marketing', 'social_opt_out', 'instagram'].includes(q.key) || q.type === 'attest';
 
 function startOver(keepGame = false) {
   clearInterval(doneTimer);

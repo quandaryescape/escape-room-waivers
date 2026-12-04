@@ -328,7 +328,9 @@ async function questionsPage() {
           <label class="switch"><input type="checkbox" data-q="active" ${q.active ? 'checked' : ''}> <span>${q.active ? 'Asked' : 'Off'}</span></label>
         </div>
         <div class="q-meta">
-          ${q.builtin
+          ${q.key === 'gm_note'
+            ? `<span class="tag">${esc(TYPES[q.type][0])}</span><span class="tag brand" title="Kept with each signed waiver, so it's asked every visit. Shown on the Queue and the game page.">for the game master</span>`
+            : q.builtin
             ? `<span class="tag">${esc(TYPES[q.type]?.[0] || q.type)}</span><span class="tag brand" title="Saved on the customer's profile and filled in for returning guests">saved to profile</span>`
             : `<select data-q="type" aria-label="Answer type">${CUSTOM_TYPE_KEYS.map((t) => opt(t, TYPES[t][0], q.type)).join('')}</select><span class="tag warn" title="Kept with each signed waiver, so it's asked every visit">asked every visit</span>`}
           ${q.type === 'birthday' ? `<select data-q="mode" aria-label="How to check age">${opt('age_check', `Tick box: "I am ${s.waiver.adultAge} or older"`, q.mode)}${opt('birthdate', 'Ask for their birthdate', q.mode)}</select>` : ''}
@@ -338,7 +340,8 @@ async function questionsPage() {
         </div>
         ${q.type === 'select' ? `<label class="f small" style="margin:8px 0 0"><span>Choices (one per line)</span><textarea data-q="options" rows="3">${esc((q.options || []).join('\n'))}</textarea></label>` : ''}
         <input type="text" data-q="help" value="${esc(q.help || '')}" placeholder="Optional help text shown under the question" class="q-help">
-        ${TYPES[q.type]?.[1] ? `<div class="muted small">${esc(TYPES[q.type][1])}</div>` : ''}
+        ${q.key === 'gm_note' ? '<div class="muted small">Answers show on the Queue (under each game) and on the game page.</div>'
+          : TYPES[q.type]?.[1] ? `<div class="muted small">${esc(TYPES[q.type][1])}</div>` : ''}
       </div>
     </div>`;
 

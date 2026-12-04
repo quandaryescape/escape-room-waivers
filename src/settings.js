@@ -7,8 +7,9 @@ import { config } from './config.js';
 export const ROOMS_PLAYED_OPTIONS = ['This is my first time', '1 room', '2 - 5 rooms', '6 - 10 rooms', '11 - 25 rooms', '26+ rooms'];
 
 // type: text | textarea | tel | select | yesno | checkbox | attest | birthday | gender | referral | marketing
-// builtin questions save into customer columns (and pre-fill for returning guests);
-// custom ones are kept with the signature only, so they're asked on every visit.
+// builtin questions save into customer columns (and pre-fill for returning guests), except gm_note,
+// which is for this visit's game master; custom ones are kept with the signature only, so they're
+// asked on every visit.
 // Optional per question: help (small text under it), default (checkbox starts ticked).
 export const CUSTOM_TYPES = ['text', 'textarea', 'yesno', 'select', 'checkbox', 'attest'];
 export const DEFAULT_QUESTIONS = [
@@ -24,6 +25,7 @@ export const DEFAULT_QUESTIONS = [
   { key: 'rooms_played', type: 'select', label: 'Escape rooms played', options: ROOMS_PLAYED_OPTIONS, active: true, required: false, builtin: true },
   { key: 'organizer', type: 'yesno', label: 'Did you organize this group?', active: false, required: false, builtin: true },
   { key: 'instagram', type: 'text', label: 'Instagram handle', help: "Optional. We'll tag you when we post your team photo.", active: true, required: false, builtin: true },
+  { key: 'gm_note', type: 'textarea', label: "Is there anything you'd like us to know?", help: 'Celebrating something? Not a fan of jump scares? Sensitive to flashing lights? Or something fun about you for your game master.', active: true, required: false, builtin: true },
   { key: 'team_photo', type: 'checkbox', label: 'Email me our team photo after the game', default: true, active: true, required: false, builtin: true },
   { key: 'marketing', type: 'marketing', label: 'Send me exclusive news, deals and promotions', active: true, required: false, builtin: true },
   { key: 'social_opt_out', type: 'checkbox', label: "Please don't post photos of me on social media", active: true, required: false, builtin: true },

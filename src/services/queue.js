@@ -35,9 +35,12 @@ export function queueData(date, now = new Date()) {
   const nowMin = toMin(nowHm(config.tz, now));
   const q = getSettings().queue;
   const withPhase = (g) => ({ ...g, ...phaseOf(g, today, nowMin, q) });
-  // Heads-up tidbits for game masters on this day's games (not the earlier, already-played ones).
+  // Heads-up tidbits and the guests' notes for game masters on this day's games (not the earlier, already-played ones).
   const games = all(`${GAME_LIST_SQL} WHERE ${OPEN} AND g.date = ? ORDER BY g.time, r.sort, r.name`, date)
-    .map(withPhase).map((g) => ({ ...g, insights: gameInsights(g).tidbits }));
+    .map(withPhase).map((g) => {
+      const { tidbits, notes } = gameInsights(g);
+      return { ...g, insights: tidbits, notes: notes.map((n) => ({ name: n.name.split(' ')[0], text: n.text })) };
+    });
   const earlier = date === today
     ? all(`${GAME_LIST_SQL} WHERE ${OPEN} AND g.date < ? ORDER BY g.date DESC, g.time, r.sort, r.name LIMIT 500`, today).map(withPhase)
     : [];

@@ -283,6 +283,7 @@ export function waiverState(g) {
 }
 
 const ICON = {
+  note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
 };
@@ -299,6 +300,24 @@ function tidbitsLine(list, shown = 2) {
   const rest = list.slice(shown);
   return `<div class="tidbits">${list.slice(0, shown).map(tidbitChip).join('')}${rest.length
     ? `<details class="more-tidbits"><summary>+${rest.length} more</summary><div class="tidbits-rest">${rest.map(tidbitChip).join('')}</div></details>` : ''}</div>`;
+}
+
+// The guests' notes for the game master ("anything we should know?"). On the Queue: a dropdown with
+// the first few, shortened; the game page has every note in full.
+const QUEUE_NOTES = 3, NOTE_CHARS = 160;
+const openNotes = new Set(); // dropdowns left open stay open when the Queue refreshes
+const noteText = (text, max) => (max && text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+const notesList = (notes, max) => `<ul class="gm-notes-list">${notes.map((n) => `<li><b>${esc(n.name)}</b><span>${esc(noteText(n.text, max))}</span></li>`).join('')}</ul>`;
+function queueNotes(g) {
+  const notes = g.notes || [];
+  if (!notes.length) return '';
+  const shown = notes.slice(0, QUEUE_NOTES);
+  const more = notes.length > QUEUE_NOTES || shown.some((n) => n.text.length > NOTE_CHARS);
+  return `<details class="q-notes" data-id="${g.id}" ${openNotes.has(g.id) ? 'open' : ''}>
+    <summary><span class="q-notes-count">${ICON.note} ${notes.length} note${notes.length === 1 ? '' : 's'}</span><span class="q-notes-peek"><b>${esc(notes[0].name)}:</b> ${esc(notes[0].text)}</span></summary>
+    ${notesList(shown, NOTE_CHARS)}
+    ${more ? `<a class="q-notes-more" href="#/games/${g.id}">${notes.length > QUEUE_NOTES ? `See all ${notes.length} notes` : 'Read them in full'} on the game page &rarr;</a>` : ''}
+  </details>`;
 }
 
 async function queuePage({ q }) {
@@ -351,6 +370,7 @@ async function queuePage({ q }) {
           <label class="q-opt" ${send.reviewAvailable ? '' : 'title="Turn on review requests in Setup → Photos & results"'}><input type="checkbox" name="send_review" ${send.review ? 'checked' : ''} ${send.reviewAvailable ? '' : 'disabled'}> ⭐ Ask for a review</label>
         </div>
         ${tidbitsLine(g.insights)}
+        ${queueNotes(g)}
       </form>`;
   };
 
@@ -419,6 +439,10 @@ async function queuePage({ q }) {
       // Keep the timing up to date (playing → ready → overdue) unless someone is mid-entry.
       const main = document.getElementById('main');
       main.querySelectorAll('.queue-row').forEach((f) => f.addEventListener('input', () => { f.dataset.dirty = '1'; }));
+      main.querySelectorAll('.q-notes').forEach((d) => d.addEventListener('toggle', () => {
+        const id = Number(d.dataset.id);
+        if (d.open) openNotes.add(id); else openNotes.delete(id);
+      }));
       pageInterval(() => {
         if (document.getElementById('modal').open || main.querySelector('.queue-row[data-dirty]') || main.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
         reload();
@@ -765,7 +789,9 @@ async function gamePage({ params }) {
       ${g.insights?.people?.length ? `
         <div class="panel heads-up">
           <div class="head" style="margin-bottom:10px"><h2 style="margin:0">Heads-up for the game master</h2>${g.insights.summary ? `<span class="muted small">${esc(g.insights.summary)}</span>` : ''}</div>
-          ${g.insights.tidbits.length ? `<div class="tidbits">${g.insights.tidbits.map(tidbitChip).join('')}</div>` : '<p class="muted" style="margin:0">Nothing special to know: nobody here has a history with us yet.</p>'}
+          ${g.insights.notes?.length ? `<div class="gm-notes"><div class="f-label">${ICON.note} From the group</div>${notesList(g.insights.notes)}</div>` : ''}
+          ${g.insights.tidbits.length ? `<div class="tidbits">${g.insights.tidbits.map(tidbitChip).join('')}</div>`
+            : g.insights.notes?.length ? '' : '<p class="muted" style="margin:0">Nothing special to know: nobody here has a history with us yet.</p>'}
           ${g.insights.people.some((p) => p.notSigned) ? `<p class="muted small" style="margin:10px 0 0">Booked by ${g.insights.people.filter((p) => p.notSigned).map((p) => `<a href="#/customers/${p.id}">${esc(p.name)}</a>`).join(', ')} (matched by the booking's email; hasn't signed yet).</p>` : ''}
         </div>` : ''}
       ${photosPanel(g)}

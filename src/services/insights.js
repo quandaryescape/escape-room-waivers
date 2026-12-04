@@ -79,7 +79,7 @@ export function gameInsights(game) {
       if (c) people.unshift({ ...c, booker: true, notSigned: true });
     }
   }
-  if (!people.length) return { tidbits: [], people: [], summary: null };
+  if (!people.length) return { tidbits: [], people: [], summary: null, notes: [] };
 
   const ids = people.map((p) => p.id);
   const marks = ids.map(() => '?').join(',');
@@ -91,7 +91,7 @@ export function gameInsights(game) {
       AND (g.date < ? OR (g.date = ? AND g.time < ?))
     ORDER BY g.date DESC, g.time DESC`, ...ids, game.id, game.date, game.date, game.time);
   const imported = all(`SELECT p.customer_id AS cid, p.room_id, p.result, r.name AS room FROM past_rooms p LEFT JOIN rooms r ON r.id = p.room_id WHERE p.customer_id IN (${marks})`, ...ids);
-  const answers = all('SELECT customer_id AS cid, answers FROM signatures WHERE game_id = ?', game.id);
+  const answers = all('SELECT customer_id AS cid, answers, signer FROM signatures WHERE game_id = ? ORDER BY signed_at, id', game.id);
 
   const tidbits = [];
   const add = (priority, icon, tone, text, who) => tidbits.push({ priority, icon, tone, text, who });
@@ -165,10 +165,18 @@ export function gameInsights(game) {
     people[people.indexOf(p)] = person;
   }
 
-  // From this game's waivers: why they're here, who organized it.
+  // From this game's waivers: why they're here, who organized it, and their note for the game master.
+  const notes = new Map();
   for (const a of answers) {
     let list = [];
     try { list = JSON.parse(a.answers || '[]'); } catch { /* ignore */ }
+    const note = String(list.find((x) => x.key === 'gm_note')?.value || '').trim();
+    if (note) {
+      let signer = {};
+      try { signer = JSON.parse(a.signer || '{}'); } catch { /* ignore */ }
+      const name = `${signer.first_name || ''} ${signer.last_name || ''}`.trim() || people.find((x) => x.id === a.cid)?.name || 'Someone';
+      notes.set(a.cid, { who: a.cid, name, text: note });
+    }
     const who = people.find((x) => x.id === a.cid)?.name.split(' ')[0] || 'Someone';
     const reason = list.find((x) => x.key === 'reason')?.value;
     if (reason && !/just for fun|other/i.test(reason) && !tidbits.some((t) => t.reasonKey === reason)) {
@@ -189,6 +197,6 @@ export function gameInsights(game) {
     : null;
   tidbits.sort((a, b) => a.priority - b.priority);
   for (const p of people) delete p._p;
-  return { tidbits: tidbits.map(({ icon, tone, text, who }) => ({ icon, tone, text, who })), people, summary };
+  return { tidbits: tidbits.map(({ icon, tone, text, who }) => ({ icon, tone, text, who })), people, summary, notes: [...notes.values()] };
 }
 
