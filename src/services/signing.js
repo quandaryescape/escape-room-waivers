@@ -12,7 +12,7 @@ import { signToken, verifyToken } from '../lib/security.js';
 import { buildWaiverPdf } from '../lib/pdf.js';
 import { sendWaiverCopy } from '../lib/mail.js';
 import { normalizeHandle } from './social.js';
-import { upsertAdult, upsertMinor, customerStats } from './customers.js';
+import { upsertAdult, upsertMinor, customerStats, ON_FILE_FIELDS } from './customers.js';
 import { slotsFor, findOrCreateGame, addPlayer, playerCount } from './games.js';
 import { waiverForRoom } from './waivers.js';
 import { achievementsFor } from './leaderboard.js';
@@ -115,6 +115,24 @@ export function readAnswers(input, settings, today) {
   return { fields, answers };
 }
 
+// The check-in never sends a returning guest's personal details to the form (customers.js), so
+// a blank answer to one of those questions means "keep what's on file": fill it in from their record,
+// so it's checked, saved and printed on the PDF like a typed answer.
+function withOnFile(answers, c, settings) {
+  if (!c) return answers;
+  const out = { ...answers };
+  const blank = (v) => v === undefined || v === null || v === '';
+  const optedOut = [true, 'yes', 'true', 1, '1'].includes(answers.social_opt_out);
+  for (const q of settings.questions.filter((x) => x.active && x.builtin)) {
+    const col = q.type === 'birthday' ? (q.mode === 'birthdate' ? 'birthdate' : null) : (ON_FILE_FIELDS.includes(q.key) ? q.key : null);
+    if (!col || !blank(out[q.key]) || blank(c[col])) continue;
+    if (col === 'instagram' && optedOut) continue; // opted out of social media: no tagging
+    if (col === 'gender' && !genderOptions(settings.waiver.genderOptions).includes(c.gender)) continue; // options changed: ask again
+    out[q.key] = c[col];
+  }
+  return out;
+}
+
 function readSignature(dataUrl) {
   const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
   if (!m) throw bad('Please sign in the box.', 'signature');
@@ -136,7 +154,15 @@ export async function signWaiver(input, meta = {}) {
   const email = str(signer.email, 200).toLowerCase();
   if (email && !EMAIL_RE.test(email)) throw bad('Please check your email address.', 'email');
   if (!email && ws.emailRequired) throw bad('Please enter your email address.', 'email');
-  const { fields, answers } = readAnswers(input.answers || {}, settings, today);
+
+  // --- returning check-in token (from /lookup) lets us update that exact customer ---
+  let checkinId = null, onFile = null;
+  const tok = input.checkinToken ? verifyToken(input.checkinToken) : null;
+  if (tok?.cid) {
+    const c = get('SELECT * FROM customers WHERE id = ? AND is_minor = 0', tok.cid);
+    if (c && c.last_name.toLowerCase() === last.toLowerCase()) { checkinId = c.id; onFile = c; }
+  }
+  const { fields, answers } = readAnswers(withOnFile(input.answers || {}, onFile, settings), settings, today);
 
   if (input.consent !== true) throw bad('Please check the box to agree to the terms.', 'consent');
   const signaturePng = readSignature(input.signature);
@@ -145,9 +171,15 @@ export async function signWaiver(input, meta = {}) {
   let minors = [];
   if (input.withMinors) {
     if (!ws.minorsEnabled) throw bad('Minors cannot be signed for on this waiver.');
-    minors = (Array.isArray(input.minors) ? input.minors : []).map((m) => ({
-      id: Number(m.id) || null, first_name: str(m.first_name, 80), last_name: str(m.last_name, 80), birthdate: m.birthdate || null,
-    }));
+    minors = (Array.isArray(input.minors) ? input.minors : []).map((m) => {
+      // Kids already on file come back from the check-in as a first name and last initial: use
+      // the saved names and birthdate (a birthdate typed now still wins).
+      const known = checkinId && Number(m.id)
+        ? get('SELECT id, first_name, last_name, birthdate FROM customers WHERE id = ? AND guardian_id = ? AND is_minor = 1', Number(m.id), checkinId)
+        : null;
+      if (known) return { ...known, birthdate: m.birthdate || known.birthdate || null };
+      return { id: null, first_name: str(m.first_name, 80), last_name: str(m.last_name, 80), birthdate: m.birthdate || null };
+    });
     if (!minors.length) throw bad('Please add the minors you are signing for.', 'minors');
     if (minors.length > ws.maxMinors) throw bad(`You can sign for up to ${ws.maxMinors} minors at once.`, 'minors');
     minors.forEach((m, i) => {
@@ -180,14 +212,6 @@ export async function signWaiver(input, meta = {}) {
   if (input.waiverVersionId && Number(input.waiverVersionId) !== current.id) {
     const shown = get('SELECT * FROM waiver_versions WHERE id = ? AND waiver_id = ?', Number(input.waiverVersionId), current.waiver_id);
     if (shown) version = shown;
-  }
-
-  // --- returning check-in token (from /lookup) lets us update that exact customer ---
-  let checkinId = null;
-  const tok = input.checkinToken ? verifyToken(input.checkinToken) : null;
-  if (tok?.cid) {
-    const c = get('SELECT id, last_name FROM customers WHERE id = ? AND is_minor = 0', tok.cid);
-    if (c && c.last_name.toLowerCase() === last.toLowerCase()) checkinId = c.id;
   }
 
   const signedAt = nowIso();

@@ -13,7 +13,7 @@ results and a review request when the game is done. It runs on one small server 
 - **Kiosk mode** for a front-desk tablet: guests pick their room and time, and the screen resets itself after each guest
 - **Live page** (`/live`) that opens on the games starting around now, so guests just tap theirs
 - **Sign ahead** on their own phone: from a QR code, a link for any date up to 90 days out (`/date`), or a link for their booking
-- **Returning guests** check in with email + last name, and their details are filled in for them
+- **Returning guests** check in with email + last name and don't retype anything; their saved details are kept, but never shown back (only "phone ending in 0100"), so knowing someone's email can't reveal them
 - **Minors:** a parent or guardian signs for several kids at once, whether or not the parent is playing; adults can't be signed as minors
 - **Team name** for the group, with a fun suggestion if they can't think of one
 - **Guest notes** for the game master ("anything you'd like us to know?")
@@ -98,6 +98,7 @@ results and a review request when the game is done. It runs on one small server 
 **Logins and security**
 - **Admin** logins see everything; **staff** logins run games (Today, Queue, games, photos, customers, signed waivers)
 - Changing a password signs that login out on every other device
+- Wrong passwords are limited per computer, per username and across many computers; correct logins never count
 - Passwords hashed with scrypt; connected-service passwords and tokens stored encrypted
 - Rate limits on public pages, HTTPS by default, and strict browser security headers
 - **Test mode** for a practice copy: emails are logged, not sent; nothing is posted; bookings aren't synced

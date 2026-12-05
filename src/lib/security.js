@@ -104,6 +104,24 @@ export function decryptSecret(stored) {
   }
 }
 
+// ---- failure counter (e.g. wrong passwords): only failures count, so getting it right is never slowed ----
+
+export function failureLimiter({ windowMs, max }) {
+  const hits = new Map();
+  const recent = (key) => {
+    const cutoff = Date.now() - windowMs;
+    const arr = (hits.get(key) || []).filter((t) => t > cutoff);
+    if (arr.length) hits.set(key, arr); else hits.delete(key);
+    return arr;
+  };
+  setInterval(() => { for (const k of [...hits.keys()]) recent(k); }, windowMs).unref();
+  return {
+    blocked: (key) => recent(key).length >= max,
+    fail: (key) => { hits.set(key, [...recent(key), Date.now()]); },
+    clear: (key) => { hits.delete(key); },
+  };
+}
+
 // ---- simple in-memory rate limiter ----
 
 // key: what to count by (default the internet address). Everyone on the venue Wi-Fi shares one

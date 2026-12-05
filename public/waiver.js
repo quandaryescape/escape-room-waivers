@@ -261,7 +261,7 @@ const views = {
             <dl>
               <dt>${t('summaryName')}</dt><dd>${esc(c.first_name)} ${esc(c.last_name)}</dd>
               <dt>${t('email')}</dt><dd>${esc(c.email || '')}</dd>
-              ${c.phone ? `<dt>${t('summaryPhone')}</dt><dd>${esc(c.phone)}</dd>` : ''}
+              ${typeof c.onFile?.phone === 'string' ? `<dt>${t('summaryPhone')}</dt><dd>${t('endingIn', { digits: c.onFile.phone })}</dd>` : ''}
             </dl>
             <button type="button" class="btn-ghost" data-act="editDetails">${t('editDetails')}</button>
           </div>` : ''}
@@ -377,15 +377,27 @@ function pills(name, options, value) {
   }).join('')}</div>`;
 }
 
+// A returning guest's personal details stay on the server (the check-in only says they're on
+// file); left blank, the saved value is kept. Returns the "on file" note, or '' if not on file.
+const ON_FILE = ['phone', 'emergency_phone', 'birthdate', 'gender', 'postal_code', 'country', 'state', 'instagram'];
+function onFileNote(q) {
+  const col = q.type === 'birthday' ? (q.mode === 'birthdate' ? 'birthdate' : null) : (ON_FILE.includes(q.key) ? q.key : null);
+  const v = col && q.builtin !== false ? S.checkin?.customer?.onFile?.[col] : null;
+  if (!v) return '';
+  return typeof v === 'string' ? t.raw('onFilePhone', { digits: v }) : t.raw('onFile');
+}
+
 function question(q, pre) {
   const name = `q_${q.key}`;
   const v = pre[name];
+  const kept = onFileNote(q);
+  if (kept) q = { ...q, required: false, help: q.help ? `${kept} ${q.help}` : kept };
   const req = q.required ? 'req' : '';
   const help = helpText(q.help);
   const check = (label, strong) => `<div class="field" data-q="${name}" style="margin-bottom:8px"><label class="check ${strong ? 'strong' : ''}" style="margin:0"><input type="checkbox" name="${name}" ${v ? 'checked' : ''}> ${esc(label)}</label>${help}</div>`;
   switch (q.type) {
     case 'birthday':
-      if (q.mode === 'birthdate') return input(name, t.raw('birthdate'), v, { type: 'date', required: true, auto: 'bday', extra: `max="${C.today}"`, help: q.help });
+      if (q.mode === 'birthdate') return input(name, t.raw('birthdate'), v, { type: 'date', required: !kept, auto: 'bday', extra: `max="${C.today}"`, help: q.help });
       return check(t.raw('ageCheck', { age: C.waiver.adultAge }));
     case 'gender':
       return `<div class="field" data-q="${name}"><div class="label ${req}">${esc(q.label)}</div>${pills(name, C.genderOptions, v)}${help}</div>`;
@@ -482,7 +494,7 @@ function missingRequired(p) {
   if (!p.first_name || !p.last_name || (C.waiver.emailRequired && !p.email)) return true;
   return C.questions.some((q) => {
     const v = p[`q_${q.key}`];
-    return q.required && !alwaysShown(q) && (v === undefined || v === null || v === '' || v === false);
+    return q.required && !alwaysShown(q) && !onFileNote(q) && (v === undefined || v === null || v === '' || v === false);
   });
 }
 

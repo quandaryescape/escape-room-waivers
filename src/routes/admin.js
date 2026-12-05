@@ -10,7 +10,7 @@ import { config } from '../config.js';
 import { all, get, run, tx, nowIso } from '../db.js';
 import { getSettings, saveSettings, DEFAULTS, DEFAULT_QUESTIONS, CUSTOM_TYPES } from '../settings.js';
 import { todayYmd, isYmd, isHm } from '../lib/time.js';
-import { rateLimit, encryptSecret } from '../lib/security.js';
+import { rateLimit, failureLimiter, encryptSecret } from '../lib/security.js';
 import { mailConfigured, sendWaiverCopy, smtpConfig, sendTestEmail } from '../lib/mail.js';
 import {
   login, logout, requireAdmin, listAdmins, createAdmin, updateAdmin, setAdminPassword, checkPassword, adminCount, signOutEverywhere, ROLES,
@@ -48,9 +48,31 @@ const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
 // ---------- auth ----------
 
-adminApi.post('/login', rateLimit({ windowMs: 60_000, max: 10, key: (req) => `${req.ip}|${String(req.body?.username || '').toLowerCase()}` }), async (req, res) => {
+// Wrong passwords are limited three ways (right ones never count):
+//   same computer + username   5 in 15 minutes   someone fumbling their own password gets a few goes
+//   same computer, any names   20 in 15 minutes  one computer trying many accounts
+//   same username, anywhere    30 in an hour     many computers guessing one account's password
+// Kept in memory, so a restart (e.g. a deploy) clears them.
+const LOGIN_LIMITS = [
+  { name: 'pair', key: (ip, user) => `${ip}|${user}`, limiter: failureLimiter({ windowMs: 15 * 60e3, max: 5 }), wait: 'Wait 15 minutes and try again' },
+  { name: 'ip', key: (ip) => ip, limiter: failureLimiter({ windowMs: 15 * 60e3, max: 20 }), wait: 'Wait 15 minutes and try again' },
+  { name: 'user', key: (ip, user) => user, limiter: failureLimiter({ windowMs: 60 * 60e3, max: 30 }), wait: 'This login is paused for up to an hour' },
+];
+
+adminApi.post('/login', rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
+  const user = String(req.body?.username || '').trim().toLowerCase();
+  const ip = req.ip || 'unknown';
+  const hit = LOGIN_LIMITS.find((l) => l.limiter.blocked(l.key(ip, user)));
+  if (hit) return res.status(429).json({ error: `Too many wrong passwords. ${hit.wait}, or ask an admin to reset your password.` });
   const admin = await login(res, req.body?.username, req.body?.password);
-  if (!admin) return res.status(401).json({ error: 'Wrong username or password.' });
+  if (!admin) {
+    for (const l of LOGIN_LIMITS) {
+      l.limiter.fail(l.key(ip, user));
+      if (l.limiter.blocked(l.key(ip, user))) console.warn(`[security] Login paused (${l.name}): too many wrong passwords for "${user.slice(0, 40).replace(/[^\x20-\x7e]/g, '?')}" from ${ip}`);
+    }
+    return res.status(401).json({ error: 'Wrong username or password.' });
+  }
+  LOGIN_LIMITS[0].limiter.clear(LOGIN_LIMITS[0].key(ip, user));
   res.json({ admin });
 });
 

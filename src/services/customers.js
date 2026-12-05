@@ -50,7 +50,13 @@ export function upsertMinor(guardianId, m) {
   return Number(run('INSERT INTO customers (first_name, last_name, birthdate, is_minor, guardian_id) VALUES (?, ?, ?, 1, ?)', first, last, birthdate, guardianId).lastInsertRowid);
 }
 
-// Returning check-in: email + last name. Returns the details needed to pre-fill the waiver.
+// Returning check-in: email + last name. Anyone who knows a guest's email and last name can do
+// this, so it never sends back personal details: the form gets names, the email, and choices about
+// escape rooms and emails. For the details in ON_FILE_FIELDS it only learns that they're on file
+// (phone numbers with their last 4 digits, so guests recognise them). A blank field on the form then
+// means "keep what's on file" (signing.js fills it in on the server).
+export const ON_FILE_FIELDS = ['phone', 'emergency_phone', 'birthdate', 'gender', 'postal_code', 'country', 'state', 'instagram'];
+
 export function lookupReturning(email, lastName) {
   const e = normEmail(email), l = clean(lastName);
   if (!e || !l) return [];
@@ -59,35 +65,30 @@ export function lookupReturning(email, lastName) {
     e, l,
   );
   return people.map((c) => ({
-    customer: prefillFields(c),
-    minors: all('SELECT id, first_name, last_name, birthdate FROM customers WHERE guardian_id = ? AND is_minor = 1 ORDER BY first_name', c.id),
-    lastVisit: get(
-      `SELECT g.date, r.name AS room FROM game_players gp JOIN games g ON g.id = gp.game_id LEFT JOIN rooms r ON r.id = g.room_id
-       WHERE gp.customer_id = ? ORDER BY g.date DESC, g.time DESC LIMIT 1`, c.id,
-    ) || null,
-    stats: customerStats(c.id),
+    customer: checkinFields(c),
+    // Enough for a parent to tick who's playing today: first name and last initial, no birthdates.
+    minors: all('SELECT id, first_name, last_name FROM customers WHERE guardian_id = ? AND is_minor = 1 ORDER BY first_name', c.id)
+      .map((m) => ({ id: m.id, first_name: m.first_name, last_name: m.last_name ? `${m.last_name[0]}.` : '' })),
   }));
 }
 
-export function prefillFields(c) {
+export function checkinFields(c) {
+  const onFile = {};
+  for (const f of ON_FILE_FIELDS) {
+    const v = String(c[f] ?? '').trim();
+    if (v) onFile[f] = f.endsWith('phone') ? (v.replace(/\D/g, '').slice(-4) || true) : true;
+  }
   return {
     id: c.id,
     first_name: c.first_name,
     last_name: c.last_name,
     email: c.email,
-    phone: c.phone,
-    emergency_phone: c.emergency_phone,
-    birthdate: c.birthdate,
-    gender: c.gender,
-    postal_code: c.postal_code,
-    country: c.country,
-    state: c.state,
-    instagram: c.instagram,
     rooms_played: c.rooms_played,
     referral_source_id: c.referral_source_id,
     marketing_opt_in: c.marketing_opt_in,
     photo_opt_in: c.photo_opt_in,
     social_opt_out: c.social_opt_out,
+    onFile,
   };
 }
 
