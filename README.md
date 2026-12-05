@@ -7,52 +7,101 @@ results and a review request when the game is done. It runs on one small server 
 > **Legal note:** the sample waiver, privacy policy and terms are templates. Have a lawyer in your
 > state review your waiver text and e-signature wording before you use it with real guests.
 
-## What it does
+## Features
 
-**Waivers and check-in**
-- Kiosk mode for tablets at the front desk, plus "sign before you arrive" links and QR codes
-- A live page that opens on the games starting around now, so guests tap theirs instead of picking a room and a time
-- Parents and guardians sign for minors; adults can't be signed as minors
-- Returning guests check in with email + last name, and their details are filled in for them
-- A question builder: pick the questions, required or optional, with your own custom ones
-- Every signature is stored with the exact waiver text, a signed PDF and an optional emailed copy
+**Signing a waiver**
+- **Kiosk mode** for a front-desk tablet: guests pick their room and time, and the screen resets itself after each guest
+- **Live page** (`/live`) that opens on the games starting around now, so guests just tap theirs
+- **Sign ahead** on their own phone: from a QR code, a link for any date up to 90 days out (`/date`), or a link for their booking
+- **Returning guests** check in with email + last name, and their details are filled in for them
+- **Minors:** a parent or guardian signs for several kids at once, whether or not the parent is playing; adults can't be signed as minors
+- **Team name** for the group, with a fun suggestion if they can't think of one
+- **Guest notes** for the game master ("anything you'd like us to know?")
+- **Social media opt-out:** if anyone in the group (or a minor's parent) says no, the group's photos are never posted or shown publicly
+- Going back a step never loses what they've typed
+
+**Waiver text and questions**
+- Your own waiver text, with a different waiver per room if you need it
+- Every edit is saved as a new version, and each signature keeps the exact text it was signed under
+- **Question builder:** turn built-in questions on or off, make them required, or add your own (text, yes/no, dropdown, checkbox, "I agree" statements)
+- Built-in questions include phone, emergency contact, birthday, gender, postal code, how they heard about you, reason for visit, escape room experience, Instagram handle, email opt-in, and "email me our team photo"
+- **Signed PDF** for every signature: every answer, the waiver text, the signature, and an audit block (time, IP address, device, waiver version and fingerprint)
+- An optional emailed copy for the guest
 
 **Bookings**
-- Sync from Resova (calendar feed and webhooks), or any booking system through a simple webhook
-- Bookings become games automatically, with "5 of 6 signed" status and per-booking waiver links
+- **Resova sync** from its calendar feed (every few minutes) and its webhook (instant, and includes the booker's email)
+- **Any other booking system** through a simple generic webhook
+- Each booking becomes a game automatically, with "5 of 6 signed" progress
+- Reschedules move the game; cancellations are marked
+- **Booking invites:** email the booker a link to forward to their group, automatically or one at a time
+- Room names in the booking system can be matched to your rooms
 
-**Running games**
-- Today page and a Queue grouped by start time, with colour-coded waiver status and overdue warnings
-- Complete a game in one row, choosing whether to email photos, post to social media and ask for a review
-- A heads-up for game masters about each group: returning players, anyone who has played this room
-  before, birthdays, first-timers, staff notes
-- Staff logins (limited access) and admin logins; a Discord bot for `/photo`, `/complete` and `/queue`
+**Running the day**
+- **Today** page and a **Queue** grouped by start time, with colour-coded waiver status
+- **Overdue warnings:** a count on the Queue menu, and an optional end-of-day email listing games nobody completed
+- **Complete a game in one row:** escaped or not, time, clues, game master, photos, and whether to email results, post to social media and ask for a review
+- **Heads-up for the game master** about each group: returning players and how they did, anyone who has played this room before, birthdays, first-timers and enthusiasts, leaderboard holders, guest and staff notes
+- **Games:** add a game by hand, move players between games, remove a player, hide staff test runs from the leaderboard, clear out empty games
+- **Signed waivers:** search them, download the PDF, email a copy, or move a waiver into the right game
+- **Discord bot** for staff on the floor: `/photo` to add photos, `/complete` to record a result, `/queue` for games still to finish
 
-**Team photos and results**
-- Upload photos, or pick them from Google Photos; borders or a frame image, different for each room
-- A simple photo editor (move, zoom, crop, add space, e.g. more room above heads for a frame); photos that aren't the frame's shape are cropped to their best part or shown whole, automatically
-- A results email with photos, escape time, leaderboard rank, achievements and the game master's note
-- Instagram and Facebook Page posting, tagging players who gave their Instagram handle
-- Game master profile cards with photo, bio, and Venmo / Cash App / PayPal tip buttons and QR codes
+**Team photos**
+- Upload photos from the computer, or pick them from **Google Photos** (where the game room phones back up)
+- **Banner** (a border with team, room, date and result), a **custom frame image**, or plain photos, set once or per room
+- **Photo editor:** move, zoom, crop, or add space (e.g. more room above heads for a frame), with a blurred, white or black fill
+- Photos that aren't the frame's shape are cropped to their best part, or shown whole with space around them, automatically
+- The original photo is never changed, so any edit can be undone
 
-**Reviews, leaderboards and stats**
-- 5-star rating requests; high ratings get one-tap Google / Yelp / Tripadvisor links, others can send private feedback
-- A public leaderboard with a lobby TV mode, achievements and shareable game pages
-- Stats: bookings, escape rates and times by room and game master, demographics, guest ratings
+**After the game**
+- **Results email** with the team's photos, escape time, leaderboard rank, new achievements, a note from their game master and a "book again" link
+- Goes to every adult who ticked "email me our team photo", plus the parents of any kids who played
+- **Instagram and Facebook Page posting** with your own captions, tagging players who gave their Instagram handle; manual or automatic
+- **Game master cards:** photo, bio, tagline, favourite room and fun fact, edited by each game master from a private link (no login needed)
+- **Tip buttons** for Venmo, Cash App and PayPal, a tip page and printable QR codes
 
-**Marketing**
-- Audiences from filters (last visit, rooms played, birthday month, age...), only people who opted in
-- A block email builder with live preview, scheduling, birthday and win-back automations
-- Unsubscribe links, paced sending within your email provider's daily limit, open and click tracking
+**Reviews**
+- **5-star rating** in the results email, or a short review-only email
+- High ratings get one-tap buttons for Google, Yelp, Tripadvisor and Facebook; lower ratings can send you private feedback instead
+- Low-rating feedback can be emailed to you straight away
+
+**Leaderboard**
+- **Public leaderboard** (`/leaderboard`) by room, for the week, month, year or all time, with an optional time penalty per clue
+- **Lobby TV mode** that cycles through the rooms
+- **Shareable game pages** for each team: photo, result and their game master
+- **Achievements:** First Escape, Master Escapist, No Hints Needed, Speed Demon, Top 10, Regular and Super Fan
+
+**Customers**
+- Every guest in one place: details, signed waivers, games played, minors on file, achievements, emails sent, and history from your old system
+- Search and filter, staff notes, edit details, and export to CSV
+- **Import** from a CSV, including the "Export Users" file from Escape Games Global with past game history; importing twice is safe
+
+**Stats**
+- Games, players and waivers over time; busiest days and start times; team sizes
+- Escape rates and times by room and by game master
+- **Who gets out:** by age group, gender, team size, kids in the group and escape room experience, compared with how hard each room is
+- How guests heard about you, guest ratings, and the private feedback they sent
+
+**Email marketing**
+- **Audiences** built from filters (last visit, rooms played, birthday month, age and more); only adults who said yes to emails are ever included
+- **Block email builder** with a live preview, test sends, scheduling, pausing and duplicating
+- **Automations:** birthday emails and "we miss you" emails to guests who haven't been back
+- **Paced sending** that stays under your email service's daily limit and keeps room for waiver and results emails
+- Open and click tracking, one-click unsubscribe (including from the mail app's own button), and bounced addresses skipped
 
 **Your brand**
 - Logo, colours, browser-tab and home-screen icon, and one email design for every email guests get
-- Page colours (background included) carried through the waiver, rating, tip, game and leaderboard pages
-- Your own wording for every line guests read, with the defaults one click away
-- A printable QR flyer with your own headline, steps, colours, font and paper size, previewed as you edit
+- Page colours carried through the waiver, rating, tip, game and leaderboard pages
+- **Wording:** change any line guests read, with the default one click away
+- **QR flyer** with your own headline, steps, colours, font and paper size, previewed as you edit
+- Privacy policy and terms pages filled in with your business details
 
-**Import**
-- Import customers from a CSV, including the "Export Users" file from Escape Games Global with past game history
+**Logins and security**
+- **Admin** logins see everything; **staff** logins run games (Today, Queue, games, photos, customers, signed waivers)
+- Changing a password signs that login out on every other device
+- Passwords hashed with scrypt; connected-service passwords and tokens stored encrypted
+- Rate limits on public pages, HTTPS by default, and strict browser security headers
+- **Test mode** for a practice copy: emails are logged, not sent; nothing is posted; bookings aren't synced
+- Nightly backups on the server, kept for 14 days
 
 ## Try it on your computer
 
