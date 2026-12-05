@@ -32,7 +32,7 @@ import { afterComplete, queueData, overdueCount, clearEmptyEarlier, sendQueueRep
 import { socialAdmin } from './social.js';
 import { discordAdmin } from './discord.js';
 import { marketingAdmin } from './marketing.js';
-import { saveOriginal, deletePhotoFiles, framedFile, thumbFile, overlayKey, overlayPreview, photoAbs, overlaySettings } from '../lib/photos.js';
+import { saveOriginal, deletePhotoFiles, framedFile, thumbFile, plainFile, overlayKey, overlayPreview, photoAbs, overlaySettings, editorInfo, cleanBox, clearPhotoRenders, photoVersion, FILLS, FITS } from '../lib/photos.js';
 import { sendResults, resultsRecipients, buildResultsEmail } from '../services/results.js';
 import { clearIconCache } from '../lib/icons.js';
 import { WORDING, LEGACY, allWording, cleanWording } from '../wording.js';
@@ -77,6 +77,8 @@ const STAFF_ROUTES = [
   ['PUT', /^\/photos\/\d+$/],
   ['DELETE', /^\/photos\/\d+$/],
   ['GET', /^\/photos\/\d+\/image$/],
+  ['GET', /^\/photos\/\d+\/edit$/],
+  ['PUT', /^\/photos\/\d+\/edit$/],
   ['GET', /^\/customers\/\d+$/],
   ['PUT', /^\/customers\/\d+$/],
   ['GET', /^\/signatures\/[\w-]+\/pdf$/],
@@ -415,6 +417,8 @@ adminApi.put('/settings', (req, res) => {
     if (o.borderWidth !== undefined) o.borderWidth = Math.max(0, Math.min(10, Number(o.borderWidth) || 0));
     if (o.barHeight !== undefined) o.barHeight = Math.max(8, Math.min(30, Number(o.barHeight) || 15));
     for (const k of ['escapedText', 'failedText']) if (o[k] !== undefined) o[k] = str(o[k], 40);
+    if (o.fit !== undefined && !FITS.includes(o.fit)) o.fit = 'crop';
+    if (o.fill !== undefined && !FILLS.includes(o.fill)) o.fill = 'blur';
     delete o.frameImage; // set through POST /settings/overlay-frame
   }
   if (b.results) {
@@ -609,7 +613,8 @@ adminApi.get('/games/:id', (req, res) => {
     groupLink: groupLink(b),
   } : null;
   g.mailConfigured = mailConfigured();
-  g.photoList = all('SELECT id, use_border, selected, sort, source, width, height, created_at FROM photos WHERE game_id = ? ORDER BY sort, id', g.id);
+  g.photoList = all('SELECT id, file, edit, use_border, selected, sort, source, width, height, created_at FROM photos WHERE game_id = ? ORDER BY sort, id', g.id)
+    .map(({ file, edit, ...p }) => ({ ...p, edited: Boolean(edit), v: photoVersion({ edit }) }));
   g.overlayKey = overlayKey(g);
   g.borderStyle = overlaySettings(g.room_id).overlay.style;
   g.recipients = resultsRecipients(g.id).map(({ name, email, reason }) => ({ name, email, reason }));
@@ -729,16 +734,41 @@ adminApi.delete('/photos/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ?border=1 for the bordered version, ?size=thumb for a 480px preview.
+// ?border=1 for the bordered version, ?size=thumb for a 480px preview, ?original=1 for the photo
+// as it was added (for the photo editor).
 adminApi.get('/photos/:id/image', async (req, res) => {
   const p = get('SELECT * FROM photos WHERE id = ?', req.params.id);
   if (!p) throw bad('Photo not found.', 404);
   const game = get(`${GAME_LIST_SQL} WHERE g.id = ?`, p.game_id);
   const border = req.query.border === '1' && overlaySettings(game?.room_id).overlay.style !== 'none';
-  const rel = req.query.size === 'thumb' ? await thumbFile(p, game, border) : border ? await framedFile(p, game) : p.file;
+  const rel = req.query.original === '1' ? p.file
+    : req.query.size === 'thumb' ? await thumbFile(p, game, border) : border ? await framedFile(p, game) : await plainFile(p);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename="team-photo-${p.id}.jpg"`);
   res.sendFile(photoAbs(rel));
+});
+
+// The photo editor: where the photo sits in its frame. PUT { box, fill } saves an edit,
+// { reset: true } goes back to the automatic fit.
+adminApi.get('/photos/:id/edit', async (req, res) => {
+  const p = get('SELECT * FROM photos WHERE id = ?', req.params.id);
+  if (!p) throw bad('Photo not found.', 404);
+  res.json(await editorInfo(p, get(`${GAME_LIST_SQL} WHERE g.id = ?`, p.game_id)));
+});
+
+adminApi.put('/photos/:id/edit', (req, res) => {
+  const p = get('SELECT * FROM photos WHERE id = ?', req.params.id);
+  if (!p) throw bad('Photo not found.', 404);
+  const b = req.body || {};
+  let edit = null;
+  if (!b.reset) {
+    const box = cleanBox(b.box);
+    if (!box) throw bad("That leaves too little of the photo showing. Zoom in a bit and try again.");
+    edit = JSON.stringify({ box, fill: FILLS.includes(b.fill) ? b.fill : 'blur' });
+  }
+  clearPhotoRenders(p);
+  run('UPDATE photos SET edit = ? WHERE id = ?', edit, p.id);
+  res.json({ ok: true, edited: Boolean(edit), v: photoVersion({ edit }) });
 });
 
 // Post this game's shared photos to Instagram / Facebook now. again: true posts again.

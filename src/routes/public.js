@@ -16,7 +16,7 @@ import { config } from '../config.js';
 import { ratingByToken, recordRating, recordFeedback, recordSiteClick, afterRating } from '../services/reviews.js';
 import { GAME_LIST_SQL } from '../services/games.js';
 import { PERIODS, topTeams, roomStats, recentEscapes, publicGame, photosPublic } from '../services/leaderboard.js';
-import { thumbFile, emailFile, photoAbs } from '../lib/photos.js';
+import { thumbFile, emailFile, photoAbs, overlaySettings } from '../lib/photos.js';
 import { gmByToken, saveTips, MAX_TIPS, tipLinks, tipPageUrl, savePayments, gmByTipToken, saveProfile, gmProfile, PROFILE_LIMITS } from '../services/gamemasters.js';
 import { slotsFor } from '../services/games.js';
 import { liveGames } from '../services/live.js';
@@ -120,7 +120,7 @@ publicApi.get('/games/:token/photos/:id', async (req, res) => {
   const game = get(`${GAME_LIST_SQL} WHERE g.public_token = ?`, String(req.params.token));
   const photo = game && get('SELECT * FROM photos WHERE id = ? AND game_id = ? AND selected = 1', Number(req.params.id), game.id);
   if (!photo || game.status !== 'completed' || !photosPublic(game.id)) return res.status(404).end();
-  const border = Boolean(photo.use_border) && getSettings().overlay.style !== 'none';
+  const border = Boolean(photo.use_border) && overlaySettings(game.room_id).overlay.style !== 'none';
   const rel = req.query.size === 'thumb' ? await thumbFile(photo, game, border) : await emailFile(photo, game);
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(photoAbs(rel));

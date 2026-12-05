@@ -30,6 +30,7 @@ results and a review request when the game is done. It runs on one small server 
 
 **Team photos and results**
 - Upload photos, or pick them from Google Photos; borders or a frame image, different for each room
+- A simple photo editor (move, zoom, crop, add space, e.g. more room above heads for a frame); photos that aren't the frame's shape are cropped to their best part or shown whole, automatically
 - A results email with photos, escape time, leaderboard rank, achievements and the game master's note
 - Instagram and Facebook Page posting, tagging players who gave their Instagram handle
 - Game master profile cards with photo, bio, and Venmo / Cash App / PayPal tip buttons and QR codes

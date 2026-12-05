@@ -716,7 +716,17 @@ async function photosPage(q) {
             ${o.frameImage ? '<button type="button" class="btn-light btn-sm" data-act="rmFrame">Remove</button>' : ''}</div>
           ${chk('frameText', 'Write the team name and result on my frame too', o.frameText)}
           ${chk('defaultBorder', 'New photos start with the border on (each photo can be switched)', o.defaultBorder)}
-          <p class="muted small">The logo comes from Setup &rarr; Waiver form.</p>
+          <div class="row" style="margin-top:12px">
+            <label class="f"><span>Photos that aren't the frame's shape</span><select name="fit">
+              ${opt('crop', 'Crop to fit (keeps the best part)', o.fit || 'crop')}
+              ${opt('pad', 'Show it all, with space around it', o.fit)}</select></label>
+            <label class="f"><span>Added space</span><select name="fill">
+              ${opt('blur', 'Soft blur of the photo', o.fill || 'blur')}
+              ${opt('white', 'White', o.fill)}
+              ${opt('black', 'Black', o.fill)}</select></label>
+          </div>
+          <p class="muted small">Any photo can be fixed by hand too: <b>Edit</b> on the photo moves it, crops it or adds space (more room above heads, say).
+            The logo comes from Setup &rarr; Waiver form.</p>
           <button type="submit">Save border</button>
         </form>
         <div class="panel">
@@ -842,7 +852,7 @@ async function photosPage(q) {
             style: v.style, barColor: v.barColor, textColor: v.textColor, accentColor: v.accentColor,
             borderWidth: v.borderWidth, barHeight: v.barHeight, showLogo: v.showLogo, showTeam: v.showTeam, showRoom: v.showRoom,
             showDate: v.showDate, showResult: v.showResult, escapedText: v.escapedText, failedText: v.failedText,
-            frameText: v.frameText, defaultBorder: v.defaultBorder,
+            frameText: v.frameText, defaultBorder: v.defaultBorder, fit: v.fit, fill: v.fill,
           },
         });
         toast('Border saved');

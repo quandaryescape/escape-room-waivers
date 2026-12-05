@@ -335,6 +335,8 @@ addColumn('customers', 'email_bounced_at', 'TEXT');  // the mail server said the
 
 // Instagram / Facebook posting of a game's photos (services/social.js).
 addColumn('games', 'social_posted_at', 'TEXT');
+// The photo editor: { box: {x, y, w, h} over the original (may reach past its edges), fill }.
+addColumn('photos', 'edit', 'TEXT');
 addColumn('games', 'social_post_info', 'TEXT');   // JSON: { instagram: {id, url} | {error}, facebook: ..., tagged: [...] }
 
 // Games deleted from the queue that had waivers or a booking: kept, but out of the queue and stats.

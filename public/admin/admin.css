@@ -306,13 +306,37 @@ dialog::backdrop { background: rgba(24, 24, 27, .32); backdrop-filter: blur(2px)
 
 /* ---------- photos ---------- */
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.photo-card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fbfbfc; }
+.photo-card { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fbfbfc; }
 .photo-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--sunk); }
 .photo-card.off img { opacity: .4; }
 .photo-tools { display: flex; gap: 10px; align-items: center; padding: 8px 10px; flex-wrap: wrap; }
 .photo-tools .check { margin: 0; }
 .photo-drop { border: 1.5px dashed var(--line-strong); border-radius: 12px; display: grid; place-items: center; text-align: center; min-height: 150px; color: var(--muted); cursor: pointer; padding: 12px; transition: border-color .12s, background-color .12s; }
 .photo-drop:hover, .photo-drop.over { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-ink); }
+.photo-edit, button.photo-edit { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; background: rgba(24, 24, 27, .6); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); backdrop-filter: blur(6px); }
+.photo-edit:hover, button.photo-edit:hover { background: rgba(24, 24, 27, .82); color: #fff; }
+.photo-edit.edited, button.photo-edit.edited { background: var(--brand); }
+.photo-edit.edited:hover, button.photo-edit.edited:hover { background: var(--brand-hover); }
+
+/* ---------- photo editor ---------- */
+.pe-head h2 { margin: 0 0 4px; }
+.pe-head p { margin: 0 0 14px; }
+.pe-stage { position: relative; display: flex; justify-content: center; background: var(--sunk); border-radius: 12px; overflow: hidden; }
+/* Small enough that the buttons below still fit in the pop-up on short screens. */
+.pe-stage canvas { display: block; max-width: 100%; max-height: max(200px, min(56vh, calc(82vh - 290px))); width: auto; height: auto; cursor: grab; touch-action: none; }
+.pe-stage canvas:active { cursor: grabbing; }
+.pe-stage canvas:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.pe-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; background: var(--sunk); }
+.pe-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin-top: 14px; }
+.pe-zoom { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; }
+.pe-zoom input[type=range] { flex: 1; min-width: 80px; accent-color: var(--brand); padding: 0; border: 0; box-shadow: none; background: none; }
+.pe-zoom-val { min-width: 44px; text-align: right; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+button.pe-icon { width: 32px; padding: 3px 0; font-size: 17px; line-height: 1; }
+.pe-quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.pe-fill { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.pe-fill .f-label { margin: 0; }
+.pe-actions { align-items: center; }
+.pe-grow { flex: 1; }
 .results-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
 .overlay-preview { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--sunk); display: block; }
 

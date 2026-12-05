@@ -5,6 +5,7 @@ import { esc, GET, POST, PUT, DEL, toast, modal, confirmBox, formData, fmtDate, 
 import { customersPage, customerPage, signedPage } from './customers.js';
 import { setupPage } from './setup.js';
 import { statsPage } from './stats.js';
+import { openPhotoEditor } from './photo-editor.js';
 
 const main = document.getElementById('main');
 export const ctx = { me: null };
@@ -283,6 +284,7 @@ export function waiverState(g) {
 }
 
 const ICON = {
+  crop: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>',
   note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   trash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
@@ -605,7 +607,7 @@ function socialRow(g) {
 function photosPanel(g, { inModal = false } = {}) {
   const act = inModal ? 'data-mact' : 'data-act';
   const borders = g.borderStyle !== 'none';
-  const img = (p, size) => `/api/admin/photos/${p.id}/image?border=${borders && p.use_border ? 1 : 0}${size ? `&size=${size}` : ''}&k=${g.overlayKey}`;
+  const img = (p, size) => `/api/admin/photos/${p.id}/image?border=${borders && p.use_border ? 1 : 0}${size ? `&size=${size}` : ''}&k=${g.overlayKey}${p.v ? `&v=${p.v}` : ''}`;
   const names = g.recipients.map((r) => `<span title="${esc(r.email)}">${esc(r.name)}${r.reason === 'parent' ? ' (parent)' : ''}</span>`).join(', ');
   let sendNote;
   if (!g.mailConfigured) sendNote = 'Email sending isn\'t set up yet (Setup &rarr; Email).';
@@ -626,6 +628,7 @@ function photosPanel(g, { inModal = false } = {}) {
         ${g.photoList.map((p) => `
           <div class="photo-card ${p.selected ? '' : 'off'}">
             <a href="${img(p)}" target="_blank" rel="noopener" title="Open full size"><img src="${img(p, 'thumb')}" alt="Team photo" loading="lazy"></a>
+            <button type="button" class="photo-edit ${p.edited ? 'edited' : ''}" ${act}="editPhoto" data-id="${p.id}" title="Crop it, zoom it or add space around it">${ICON.crop} ${p.edited ? 'Edited' : 'Edit'}</button>
             <div class="photo-tools">
               ${borders ? `<label class="check small"><input type="checkbox" data-change="photoBorder" data-id="${p.id}" ${p.use_border ? 'checked' : ''}> Border</label>` : ''}
               <label class="check small" title="Include in the results email and social posts"><input type="checkbox" data-change="photoSelected" data-id="${p.id}" ${p.selected ? 'checked' : ''}> Share</label>
@@ -736,8 +739,7 @@ async function openPhotosModal(gameId) {
     body.innerHTML = photosPanel(g, { inModal: true });
     bindPhotoDrop(gameId, refresh);
   };
-  const g = await GET(`/games/${gameId}`);
-  modal(photosPanel(g, { inModal: true }), {
+  const actions = {
     uploadPhotos: async () => uploadPhotoFiles(gameId, await pickFiles(), refresh),
     googlePhotos: () => pickFromGoogle(gameId, refresh),
     async rmPhoto(d) {
@@ -745,9 +747,16 @@ async function openPhotosModal(gameId) {
       await DEL(`/photos/${d.id}`);
       await refresh();
     },
-  });
+    // The editor takes over this pop-up, then comes back to the photos.
+    editPhoto: (d) => openPhotoEditor(Number(d.id), { onSaved: () => { changed = true; }, onBack: show }),
+  };
+  async function show() {
+    const g = await GET(`/games/${gameId}`);
+    modal(photosPanel(g, { inModal: true }), actions);
+    bindPhotoDrop(gameId, refresh);
+  }
+  await show();
   dlg.classList.add('wide');
-  bindPhotoDrop(gameId, refresh);
   body.onchange = (e) => {
     const el = e.target.closest('[data-change]');
     if (el) photoChange(el, refresh).then(() => { changed = true; }).catch((err) => toast(err.message, true));
@@ -886,6 +895,7 @@ async function gamePage({ params }) {
     actions: {
       async uploadPhotos() { await uploadPhotoFiles(id, await pickFiles()); },
       googlePhotos() { return pickFromGoogle(id); },
+      editPhoto(d) { return openPhotoEditor(Number(d.id), { onSaved: reload }); },
       async rmPhoto(d) {
         if (!(await confirmBox('Delete this photo?', 'Delete'))) return;
         await DEL(`/photos/${d.id}`);

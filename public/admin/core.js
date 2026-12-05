@@ -63,7 +63,7 @@ export function modal(html, actions = {}) {
     e.preventDefault();
     Promise.resolve(actions.submit?.(e.target, close)).catch((err) => toast(err.message, true));
   };
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal(); // already open: just swap what's in it (one pop-up leading to another)
   body.querySelector('input:not([type=hidden]), select, textarea')?.focus();
   return close;
 }

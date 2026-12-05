@@ -113,6 +113,8 @@ export const DEFAULTS = {
     frameImage: null,       // uploads/... PNG with a see-through middle (style "frame")
     frameText: false,       // also write the team/room text on a custom frame
     defaultBorder: true,    // new photos start with the border on
+    fit: 'crop',            // a photo that isn't the frame's shape: crop (to its best part) | pad (whole photo, space around it)
+    fill: 'blur',           // added space: blur (a soft, blurred copy of the photo) | white | black
   },
   // The email each team gets after their game, with their photos.
   results: {
