@@ -180,3 +180,21 @@ test('settings: the fit and the added space are checked', async () => {
   o = (await call('GET', '/api/admin/settings')).data.settings.overlay;
   assert.deepEqual([o.fit, o.fill], ['crop', 'blur']);
 });
+
+test('deleting works the way the admin pages send it (no body), and other changes still have to be JSON', async () => {
+  const bare = (method, url, headers = {}, body) => fetch(base + url, { method, headers: { Cookie: cookie, ...headers }, body });
+  const extra = await addGamePhoto(gameId, await sharp({ create: { width: 800, height: 450, channels: 3, background: '#888888' } }).jpeg().toBuffer());
+  const file = get('SELECT file FROM photos WHERE id = ?', extra).file;
+  await P.framedFile(get('SELECT * FROM photos WHERE id = ?', extra), gameRow()); // a cached render to clean up too
+  const r = await bare('DELETE', `/api/admin/photos/${extra}`);
+  assert.equal(r.status, 200);
+  assert.equal(get('SELECT 1 AS x FROM photos WHERE id = ?', extra), undefined);
+  assert.ok(!fs.existsSync(path.join(dir, file)));
+  assert.equal(fs.readdirSync(path.dirname(path.join(dir, file))).filter((f) => f.startsWith(path.basename(file, '.jpg'))).length, 0);
+
+  // A form-style POST (what another site could send) is still refused.
+  const form = await bare('POST', `/api/admin/games/${gameId}/remove`, { 'Content-Type': 'application/x-www-form-urlencoded' }, 'x=1');
+  assert.equal(form.status, 415);
+  const noType = await bare('PUT', `/api/admin/photos/${photoId}`, {}, '{"selected":false}');
+  assert.equal(noType.status, 415);
+});

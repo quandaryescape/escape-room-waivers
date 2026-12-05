@@ -59,10 +59,12 @@ export function currentAdmin(req) {
 
 // Admin API guard. Mutating requests must be JSON: a cross-site form can't send that
 // without a CORS preflight, which this server never approves, so this also blocks CSRF.
+// DELETE has no body (so no JSON type), and needs no check: forms can't send it, and another
+// site's script can't either without that same preflight.
 export function requireAdmin(req, res, next) {
   const admin = currentAdmin(req);
   if (!admin) return res.status(401).json({ error: 'Please log in.' });
-  if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) {
+  if (!['GET', 'HEAD', 'DELETE'].includes(req.method) && !req.is('application/json')) {
     return res.status(415).json({ error: 'Requests must be JSON.' });
   }
   req.admin = admin;
