@@ -46,7 +46,7 @@ results and a review request when the game is done. It runs on one small server 
 - **Discord bot** for staff on the floor: `/photo` to add photos, `/complete` to record a result, `/queue` for games still to finish
 
 **Team photos**
-- Upload photos from the computer, or pick them from **Google Photos** (where the game room phones back up)
+- Upload photos from the computer, or pick them from **Google Photos** (handy if your game room phones back up there)
 - **Banner** (a border with team, room, date and result), a **custom frame image**, or plain photos, set once or per room
 - **Photo editor:** move, zoom, crop, or add space (e.g. more room above heads for a frame), with a blurred, white or black fill
 - Photos that aren't the frame's shape are cropped to their best part, or shown whole with space around them, automatically

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Nightly backup: a consistent copy of the database plus the signed PDFs and uploads.
-# Keeps 14 days in /opt/waiver/backups. Turn on DigitalOcean droplet backups too, so a copy
+# Keeps 14 days in /opt/waiver/backups. Turn on your host's backups too, so a copy
 # also lives off this server.
 set -euo pipefail
 APP=/opt/waiver

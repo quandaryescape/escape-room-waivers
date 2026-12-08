@@ -43,7 +43,7 @@ docker compose logs caddy      # HTTPS / certificate messages
 ## Backups
 
 - **Every night at 3:30 am:** the database, signed PDFs and uploads are copied to `/opt/waiver/backups`, and 14 days are kept.
-- **A copy off the server:** turn on your host's backups too (e.g. DigitalOcean → Droplet → Backups), or download a backup now and then.
+- **A copy off the server:** turn on your host's backups too (most hosts offer them for a small fee), or download a backup now and then.
 - **Back up now:** `bash /opt/waiver/deploy/backup.sh`
 
 ### Restore

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup for a fresh Ubuntu 24.04 droplet. Safe to run again.
+# One-time setup for a fresh Ubuntu 24.04 server. Safe to run again.
 #   bash /opt/waiver/deploy/setup-server.sh <public-ip> [domain] [time zone] ["Business Name"]
 #   e.g. bash /opt/waiver/deploy/setup-server.sh 203.0.113.10 waivers.example.com America/Denver "Mountain Escapes"
 set -euo pipefail
@@ -15,7 +15,7 @@ apt-get update -q
 apt-get install -y -q docker.io docker-compose-v2 sqlite3 ufw unattended-upgrades
 systemctl enable --now docker
 
-# Small droplets: 1 GB swap so image builds don't run out of memory.
+# Small servers: 1 GB swap so image builds don't run out of memory.
 if ! swapon --show | grep -q /swapfile; then
   fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
   grep -q /swapfile /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
